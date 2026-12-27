@@ -1,14 +1,22 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
+
+	"GoLogDB/client"
+	"GoLogDB/store"
 )
 
-// These are the liveness window and timeout of the primaries in this file's tests, and their stream wait is
+// These are the liveness window and timeout of the primaries under synchronousLimits, and their stream wait is
 // 50 ms, so a replica that keeps asking stays inside the window.
 const (
 	testLiveness = 800 * time.Millisecond
@@ -254,4 +262,139 @@ func TestAPrimaryWithoutSynchronousReplicasAnswersZerosToOperation21(t *testing.
 	if state, required, counted := scripted.report(t, 7); state != 0 || required != 0 || counted != 0 {
 		t.Fatalf("the fields are %d, %d, %d", state, required, counted)
 	}
+}
+
+func waitForRequests(t *testing.T, primary *scriptedPrimary, count int) []request {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if got := primary.received(); len(got) >= count {
+			return got
+		}
+	}
+	t.Fatalf("the scripted primary received %d requests, and the test waits for %d", len(primary.received()), count)
+	return nil
+}
+
+func TestASynchronousReplicaSendsItsIdentityAndRecordsTheReportedState(t *testing.T) {
+	reported := []byte{store.UpToDate, 0, 0, 0, 1, 0, 0, 0, 1}
+	var mutex sync.Mutex
+	primary := startScriptedPrimary(t, func(request) []byte {
+		mutex.Lock()
+		defer mutex.Unlock()
+		return streamAnswer(0, reported...)
+	})
+	directory := t.TempDir()
+	replicaUnderTest := startReplicaOf(t, directory, primary.address, "", true).replica
+	got := waitForRequests(t, primary, 2)
+	if got[0].operation != operationStreamSynchronous || !bytes.Equal(got[0].identity, replicaUnderTest.identity) || got[0].storedSequence != 0 {
+		t.Fatalf("the first request is operation %d with identity %x and sequence %d", got[0].operation, got[0].identity, got[0].storedSequence)
+	}
+	state, found, err := readSynchronousState(directory)
+	if err != nil || !found || state != (synchronousState{state: store.UpToDate, required: 1, counted: 1}) {
+		t.Fatalf("the state file holds %v, %v, %v", state, found, err)
+	}
+	// A change of the reported state replaces the file.
+	mutex.Lock()
+	reported = []byte{store.Behind, 0, 0, 0, 1, 0, 0, 0, 0}
+	mutex.Unlock()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if state, _, _ := readSynchronousState(directory); state.state == store.Behind {
+			if state.counted != 0 || state.required != 1 {
+				t.Fatalf("the state file holds %v after the change", state)
+			}
+			return
+		}
+	}
+	t.Fatal("the state file kept the first state after the primary reported another")
+}
+
+func TestAReplicaOutsideTheModeSendsOperation20AndWritesTheFilesNowhere(t *testing.T) {
+	primary := startScriptedPrimary(t, func(request) []byte { return streamAnswer(0) })
+	directory := t.TempDir()
+	startReplicaOf(t, directory, primary.address, "", false)
+	for _, decodedRequest := range waitForRequests(t, primary, 2) {
+		if decodedRequest.operation != operationStream {
+			t.Fatalf("the replica sent operation %d", decodedRequest.operation)
+		}
+	}
+	for _, name := range []string{identityFile, synchronousStateFile} {
+		if _, err := os.Stat(filepath.Join(directory, name)); err == nil {
+			t.Errorf("the directory holds %s", name)
+		}
+	}
+}
+
+func TestASynchronousReplicaRefusesAReplyThatLacksTheThreeFields(t *testing.T) {
+	primary := startScriptedPrimary(t, func(request) []byte { return streamAnswer(0) })
+	directory := t.TempDir()
+	startReplicaOf(t, directory, primary.address, "", true)
+	waitForRequests(t, primary, 1)
+	time.Sleep(200 * time.Millisecond)
+	if _, found, _ := readSynchronousState(directory); found {
+		t.Fatal("the replica recorded a state from a reply that lacks the fields")
+	}
+	// The replica reconnects after one second, so it sends a second request only after that.
+	if got := primary.received(); len(got) != 1 {
+		t.Fatalf("the replica sent %d requests within 200 ms of a refused reply", len(got))
+	}
+}
+
+func TestASynchronousReplicaRefusesAStateAboveUpToDate(t *testing.T) {
+	primary := startScriptedPrimary(t, func(request) []byte { return streamAnswer(0, 3, 0, 0, 0, 1, 0, 0, 0, 1) })
+	directory := t.TempDir()
+	startReplicaOf(t, directory, primary.address, "", true)
+	waitForRequests(t, primary, 1)
+	time.Sleep(200 * time.Millisecond)
+	if _, found, _ := readSynchronousState(directory); found {
+		t.Fatal("the replica recorded the state 3")
+	}
+}
+
+func TestClientsTooFewReplicasThenUnconfirmedWrite(t *testing.T) {
+	built := buildBinary(t)
+	forEachClient(t, func(t *testing.T, dial dialer) {
+		directory := t.TempDir()
+		path := func(name string) string { return filepath.Join(directory, name) }
+		const replicationPassword = "the replication password"
+		for name, password := range map[string]string{"admin-hash": adminPassword, "replication-hash": replicationPassword} {
+			hash, err := hashPassword(password)
+			expectEqual(t, err, nil)
+			expectEqual(t, os.WriteFile(path(name), []byte(hash+"\n"), 0o600), nil)
+		}
+		expectEqual(t, os.WriteFile(path("password"), []byte(replicationPassword+"\n"), 0o600), nil)
+		newCertificate(t, directory)
+		_, address := runBinary(t, built, "-data-directory", path("data"), "-admin-password-hash", path("admin-hash"),
+			"-certificate", path("certificate.pem"), "-key", path("key.pem"), "-replication-password-hash", path("replication-hash"),
+			"-synchronous-replicas", "1", "-synchronous-timeout", "1s")
+		admin := mustDial(t, dial, address, path("certificate.pem"), "admin", adminPassword)
+		var tooFew *client.TooFewReplicas
+		err := admin.SetCredential("one", "the password of one")
+		expectEqual(t, errors.As(err, &tooFew), true)
+		replica, _ := runBinary(t, built, "-data-directory", path("replica"), "-admin-password-hash", path("admin-hash"),
+			"-replica-of", address, "-replica-password-file", path("password"),
+			"-replica-certificate-authority-file", path("certificate.pem"), "-replica-synchronous")
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			err := admin.SetCredential("one", "the password of one")
+			if err == nil {
+				break
+			}
+			expectStatus(t, err, statusTooFewReplicas)
+			if time.Now().After(deadline) {
+				t.Fatal("the replica stayed behind: ", err)
+			}
+		}
+		one := mustDial(t, dial, address, path("certificate.pem"), "one", "the password of one")
+		must(one.Put([]byte("confirmed"), []byte("1")))(t)
+		expectEqual(t, replica.Process.Signal(syscall.SIGSTOP), nil)
+		defer replica.Process.Signal(syscall.SIGCONT)
+		_, err = one.Put([]byte("unconfirmed"), []byte("2"))
+		var unconfirmed *client.UnconfirmedWrite
+		if !errors.As(err, &unconfirmed) {
+			t.Fatal("the put with a stopped replica answered ", err)
+		}
+		expectStatus(t, err, statusUnconfirmed)
+		expectEqual(t, unconfirmed.Sequence, must(one.Sequence())(t))
+		entry, _, err := one.Get([]byte("unconfirmed"))
+		expectEqual(t, []any{entry, err}, []any{client.Entry{Key: []byte("unconfirmed"), Value: []byte("2"), Version: unconfirmed.Sequence, HasValue: true}, nil})
+	})
 }
