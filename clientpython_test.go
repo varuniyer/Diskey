@@ -270,6 +270,16 @@ func (c pythonClient) Sequence() (uint64, error) {
 	return reply.Sequence, err
 }
 
+func (c pythonClient) HoldSnapshot() (uint64, error) {
+	reply, err := c.call(runnerRequest{Op: "hold_snapshot"})
+	return reply.Sequence, err
+}
+
+func (c pythonClient) ReleaseSnapshot() error {
+	_, err := c.call(runnerRequest{Op: "release_snapshot"})
+	return err
+}
+
 func (c pythonClient) Put(key, value []byte) (uint64, error) {
 	reply, err := c.call(runnerRequest{Op: "put", Key: key, Value: value})
 	return reply.Version, err

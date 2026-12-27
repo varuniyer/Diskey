@@ -47,6 +47,8 @@ type clientUnderTest interface {
 	readingClient
 	GetIfVersionDiffers(key []byte, version uint64) (client.Entry, bool, error)
 	Sequence() (uint64, error)
+	HoldSnapshot() (uint64, error)
+	ReleaseSnapshot() error
 	Put(key, value []byte) (uint64, error)
 	PutMany(pairs []client.Pair) ([]uint64, error)
 	PutReturningPrevious(key, value []byte) (client.Previous, error)

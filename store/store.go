@@ -198,6 +198,10 @@ func (store *Store) load() (err error) {
 	store.free, store.valueFiles, store.deleted = pages.readMeta(root)
 	store.pages, store.root = pages, root
 	store.delta, store.frozen, store.retired = newIndex(), nil, nil
+	// The pins are of the earlier tree's generations. Only held snapshots can have one here, and they end with that tree.
+	store.holding.Lock()
+	clear(store.pinned)
+	store.holding.Unlock()
 	store.sequence, store.chainedChecksum, store.marked = root.Sequence, root.Checksum, true
 	store.dictionaries.Clear()
 	// A crash before a checkpoint publishes its root, or before it removes dead value files, leaves value files
@@ -355,22 +359,81 @@ func (reader Reader) CommittedSequence() uint64 { return reader.sequence }
 func (store *Store) View(read func(Reader) error) (err error) {
 	store.viewing.RLock()
 	defer store.viewing.RUnlock()
-	store.reading.RLock()
-	store.holding.Lock()
-	state := store.current()
-	// A pinned generation keeps the pages of its tree.
-	store.pinned[state.generation]++
-	store.holding.Unlock()
-	store.reading.RUnlock()
-	defer func() {
-		store.holding.Lock()
-		defer store.holding.Unlock()
-		if store.pinned[state.generation]--; store.pinned[state.generation] == 0 {
-			delete(store.pinned, state.generation)
-		}
-	}()
+	state := store.pin()
+	defer store.unpin(state)
 	defer guard(&err)
 	return read(Reader{state})
+}
+
+// pin returns the store's current state and keeps the pages of its tree until unpin. The caller holds viewing.
+func (store *Store) pin() snapshot {
+	store.reading.RLock()
+	defer store.reading.RUnlock()
+	store.holding.Lock()
+	defer store.holding.Unlock()
+	state := store.current()
+	store.pinned[state.generation]++
+	return state
+}
+
+// unpin releases a state of the store's present tree. The caller holds viewing.
+func (store *Store) unpin(state snapshot) {
+	store.holding.Lock()
+	defer store.holding.Unlock()
+	if store.pinned[state.generation]--; store.pinned[state.generation] == 0 {
+		delete(store.pinned, state.generation)
+	}
+}
+
+// ErrSnapshotEnded is the error of a read of a held snapshot that has ended (see docs/protocol.md).
+var ErrSnapshotEnded = errors.New("the held snapshot ended")
+
+// A HeldSnapshot keeps one state of the store readable from one View to the next, until Release.
+// Views share mutex, and Release takes it alone.
+type HeldSnapshot struct {
+	mutex    sync.RWMutex
+	state    snapshot
+	released bool
+}
+
+// Hold returns the store's state after its last commit. The caller releases it.
+func (store *Store) Hold() *HeldSnapshot {
+	store.viewing.RLock()
+	defer store.viewing.RUnlock()
+	return &HeldSnapshot{state: store.pin()}
+}
+
+// View runs read on the held state, as Store.View does on the current one.
+func (held *HeldSnapshot) View(read func(Reader) error) (err error) {
+	held.mutex.RLock()
+	defer held.mutex.RUnlock()
+	if held.released {
+		return ErrSnapshotEnded
+	}
+	store := held.state.store
+	store.viewing.RLock()
+	defer store.viewing.RUnlock()
+	if held.state.pages != store.pages {
+		return ErrSnapshotEnded
+	}
+	defer guard(&err)
+	return read(Reader{held.state})
+}
+
+// Release ends the snapshot. A second call does nothing.
+func (held *HeldSnapshot) Release() {
+	held.mutex.Lock()
+	defer held.mutex.Unlock()
+	if held.released {
+		return
+	}
+	store := held.state.store
+	store.viewing.RLock()
+	defer store.viewing.RUnlock()
+	if held.state.pages == store.pages {
+		store.unpin(held.state)
+	}
+	held.state, held.released = snapshot{}, true
 }
 
 // Get returns the value of a key and its version, the sequence number of its commit at the put.

@@ -12,6 +12,8 @@ Every commit that changes the store takes the next sequence number, starting at 
 
 `View` runs a function on a `Reader`, which reads the state after the last commit beside later commits and checkpoints. That state stays fixed while the function runs.
 
+`Hold` returns a `HeldSnapshot`, whose `View` reads the state of the `Hold` call until `Release`, and `View` returns `ErrSnapshotEnded` once the snapshot ends. [Limits](limits.md) states what a held snapshot costs, and [Protocol](protocol.md#hold-snapshot-operation-14) states when one ends.
+
 - `Get` returns a key's value and version.
 - `AppendValue` reads a key's value onto the end of a caller's slice and returns the extended slice with the version, so a caller that builds a reply reads the value into it without a second copy.
 - `AppendValueIfVersionDiffers` appends the value only when the key's version differs from the one the caller passes, and a caller that holds no value passes 0.

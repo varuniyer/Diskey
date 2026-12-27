@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -39,6 +40,8 @@ const (
 	semaphoreBytes            = 128 << 20
 	deletedKeysPerCommit      = 4096
 	maxRangeDeleteKeys        = 100_000
+	maxSnapshots              = 16
+	snapshotLifetime          = time.Minute
 )
 
 // limits holds the limits that a test lowers on its own server.
@@ -54,11 +57,12 @@ type limits struct {
 	replicaLiveness        time.Duration
 	synchronousTimeout     time.Duration
 	stallTimeout           time.Duration
+	snapshotLifetime       time.Duration
 }
 
-// A server serves one store. administering serializes the administrative requests, so the
-// store's credentials and the credentials in memory change in one order. streamReads holds a slot for each stream
-// request that reads the log, so at most concurrentStreamReads chunks are in memory. The semaphores bound large requests and replies.
+// A server serves one store. administering serializes the administrative requests, so the store's credentials and
+// those in memory change in one order. streamReads holds a slot for each stream request that reads the log, so memory
+// holds at most concurrentStreamReads chunks. snapshots holds a slot for each held snapshot, and the semaphores bound large frames.
 type server struct {
 	limits           limits
 	store            *store.Store
@@ -71,6 +75,7 @@ type server struct {
 	replySemaphore   byteSemaphore
 	acknowledgments  atomic.Pointer[store.Acknowledgments]
 	connections      atomic.Uint64
+	snapshots        chan struct{}
 }
 
 // newServer loads each project's credential from the store.
@@ -83,7 +88,8 @@ func newServer(opened *store.Store, admin *passwordCheck, adminNetworks []netip.
 	if err != nil {
 		return nil, err
 	}
-	server := &server{limits: limits{maxConnections, authenticationDeadline, idleTimeout, groupBytes, returnedBytes, streamChunkBytes, streamWait, nil, replicaLiveness, defaultSynchronousTimeout, defaultStallTimeout}, store: opened,
+	server := &server{limits: limits{maxConnections, authenticationDeadline, idleTimeout, groupBytes, returnedBytes, streamChunkBytes, streamWait, nil, replicaLiveness, defaultSynchronousTimeout, defaultStallTimeout, snapshotLifetime}, store: opened,
+		snapshots:        make(chan struct{}, maxSnapshots),
 		requestSemaphore: newByteSemaphore(semaphoreBytes), replySemaphore: newByteSemaphore(semaphoreBytes),
 		pending: make(chan *submission, maxConnections), administering: make(chan struct{}, 1), streamReads: make(chan struct{}, concurrentStreamReads),
 		credentials: credentials{projects: map[string]*credential{}, admin: newCredential(nil, admin, ""), adminNetworks: adminNetworks, unknown: unknownCheck}}
@@ -297,6 +303,9 @@ func (server *server) serveConnection(socket net.Conn) {
 	// connectedReplica is the replica that this connection reports for, which the acknowledgments forget when the connection ends.
 	connectedReplica := replicaConnection{connection: server.connections.Add(1)}
 	defer connectedReplica.leave(server)
+	// snapshot is the one that the connection holds, which its reads answer from.
+	var snapshot connectionSnapshot
+	defer snapshot.release()
 	// held is a frame that was read behind the writes of a submission and waits for their replies.
 	var held *incoming
 	var frame []byte
@@ -326,13 +335,19 @@ func (server *server) serveConnection(socket net.Conn) {
 			send([]byte{statusReplica})
 		case administrative:
 			send(server.administer(incomingRequest, from))
+		case isSnapshot(incomingRequest.operation):
+			send(snapshot.answer(server, incomingRequest.operation))
 		case isRead(incomingRequest.operation):
 			// The size of a scan or multi-get reply is known only once it is built, so it takes the cap's units first.
 			units := 0
 			if operation := incomingRequest.operation; operation == operationMultiGet || operation == operationScan || operation == operationRangeScan {
 				units = server.replySemaphore.acquire(maxReplyBytes)
 			}
-			reply := server.read(incomingRequest, from, replies[:0])
+			view := server.store.View
+			if snapshot.kept != nil {
+				view = snapshot.kept.View
+			}
+			reply := server.read(incomingRequest, from, view, replies[:0])
 			if len(reply) <= largeBytes {
 				server.replySemaphore.release(units)
 				send(reply)
@@ -459,11 +474,55 @@ func incomingFromBody(body []byte) *incoming {
 	return &incoming{request: decoded, size: len(body)}
 }
 
-// read answers a request that changes nothing, from one state of the store.
+// A connectionSnapshot is the snapshot that one connection holds, if any. A timer releases it once its lifetime
+// passes, and kept stays set until the connection releases or replaces it, so its reads fail in place of reading
+// the current state.
+type connectionSnapshot struct {
+	kept  *store.HeldSnapshot
+	timer *time.Timer
+	end   func()
+}
+
+// release ends the connection's snapshot and frees its slot.
+func (snapshot *connectionSnapshot) release() {
+	if snapshot.kept == nil {
+		return
+	}
+	snapshot.timer.Stop()
+	snapshot.end()
+	snapshot.kept = nil
+}
+
+// answer releases the connection's snapshot, and for operationHoldSnapshot holds the current state in its place.
+func (snapshot *connectionSnapshot) answer(server *server, operation byte) []byte {
+	snapshot.release()
+	if operation == operationReleaseSnapshot {
+		return []byte{statusOK}
+	}
+	select {
+	case server.snapshots <- struct{}{}:
+	default:
+		return append([]byte{statusInvalid}, fmt.Sprintf("The server's connections hold %d snapshots, the most that it keeps.", cap(server.snapshots))...)
+	}
+	held := server.store.Hold()
+	// The timer and the connection may both end the snapshot, which frees one slot.
+	end := sync.OnceFunc(func() {
+		held.Release()
+		<-server.snapshots
+	})
+	snapshot.kept, snapshot.end, snapshot.timer = held, end, time.AfterFunc(server.limits.snapshotLifetime, end)
+	var sequence uint64
+	if err := held.View(func(reader store.Reader) error { sequence = reader.CommittedSequence(); return nil }); err != nil {
+		return refusal(err)
+	}
+	return binary.BigEndian.AppendUint64([]byte{statusOK}, sequence)
+}
+
+// read answers a request that changes nothing, from the one state of the store that view reads.
 // The reply starts in the buffer that the caller passes, which it may extend.
-func (server *server) read(incomingRequest *request, from *credential, buffer []byte) (reply []byte) {
+func (server *server) read(incomingRequest *request, from *credential, view func(func(store.Reader) error) error, buffer []byte) (reply []byte) {
 	reply = append(buffer, statusOK)
-	err := server.store.View(func(reader store.Reader) error {
+	err := view(func(reader store.Reader) error {
 		switch incomingRequest.operation {
 		case operationGet:
 			if incomingRequest.flags&flagKeysOnly != 0 {

@@ -34,6 +34,8 @@ const (
 	operationSequence                 = 11
 	operationPutReturningPrevious     = 12
 	operationDeleteReturningPrevious  = 13
+	operationHoldSnapshot             = 14
+	operationReleaseSnapshot          = 15
 	operationSetCredential            = 16
 	operationDeleteCredential         = 17
 	operationListCredentials          = 18
@@ -600,6 +602,16 @@ func (c *Client) CountByLength(prefix []byte, length uint32) ([]Group, error) {
 
 // Sequence returns the sequence number of the state that the server holds now. A replica returns its own.
 func (c *Client) Sequence() (uint64, error) { return c.number([]byte{operationSequence}) }
+
+// HoldSnapshot keeps the server's present state for this connection and returns its sequence number. The connection's
+// reads answer from that state until ReleaseSnapshot, or fail once the server's limit on a snapshot's age passes.
+func (c *Client) HoldSnapshot() (uint64, error) { return c.number([]byte{operationHoldSnapshot}) }
+
+// ReleaseSnapshot returns the connection's reads to the server's present state.
+func (c *Client) ReleaseSnapshot() error {
+	_, err := c.call([]byte{operationReleaseSnapshot})
+	return err
+}
 
 // Put sets the key's value and returns the key's new version.
 func (c *Client) Put(key, value []byte) (uint64, error) {

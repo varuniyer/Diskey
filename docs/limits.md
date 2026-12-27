@@ -19,6 +19,8 @@
 
 ## Server
 
+- The server's connections hold at most 16 snapshots together, and it ends each one a minute after its Hold Snapshot request. A held snapshot keeps the pages, value files, and changes in memory that later commits replace, so the directory and the server's memory grow until it ends.
+
 Each of these limits is a constant of the server, apart from the sizes of the two semaphores, which flags set.
 
 - The server holds at most 4,096 connections. Past that number a new connection waits unaccepted until another connection ends.

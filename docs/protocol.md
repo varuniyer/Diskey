@@ -181,6 +181,16 @@ The request holds the fields of Delete. The write is the one that Delete makes, 
 
 The OK reply holds the write's sequence number in 8 bytes, as Delete's does, then the previous value as Put Returning Previous states it.
 
+## Hold Snapshot, Operation 14
+
+The request holds no field after the operation's byte. The server keeps the state after its last commit for the connection, and the OK reply holds that state's sequence number in 8 bytes. Until the connection releases the snapshot, its Get, Multi-Get, Scan, Range Scan, Count, and Sequence requests answer from that state. Its writes go to the store as before, and its reads leave them out. A second Hold Snapshot replaces the first.
+
+The server ends a snapshot at its age limit (see [Limits](limits.md)). A replica ends it too when it replaces its tree with a copy of the primary's checkpoint. Each of the connection's reads then gets the reply Invalid until the connection releases the snapshot or holds another. The reply to Hold Snapshot is Invalid when the server's connections already hold as many snapshots as it keeps.
+
+## Release Snapshot, Operation 15
+
+The request holds no field after the operation's byte, and the reply is the status alone. The connection's later reads answer from the server's present state. The reply is OK for a connection without a snapshot, and a connection's end releases its snapshot.
+
 ## Administrative Operations
 
 The administrative credential alone may send these five, and they are all that it may send (see [Credentials](credentials.md)).

@@ -200,6 +200,9 @@ func apply(transaction *store.Transaction, queued *write, now time.Time, returne
 // a sentence of the server's own, because the store's errors name stored keys, which hold a
 // project's prefix.
 func refusal(err error) []byte {
+	if errors.Is(err, store.ErrSnapshotEnded) {
+		return append([]byte{statusInvalid}, "The connection's snapshot ended, so release it or hold another."...)
+	}
 	if errors.Is(err, store.ErrCounter) {
 		return append([]byte{statusInvalid}, "A counter holds a decimal 64-bit integer, and its sum stays in that range."...)
 	}

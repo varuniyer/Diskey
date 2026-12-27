@@ -60,6 +60,8 @@ var definedRequests = [][]byte{
 	rangeScanRequest("", "", 0, "", 0),
 	rangeDeleteRequest("a", "z", 7),
 	{operationSequence},
+	{operationHoldSnapshot},
+	{operationReleaseSnapshot},
 	rangeDeleteRequest("", "", 0),
 	countRequest("p", groupingNone, 0),
 	countRequest("p", groupingByDelimiter, '/'),
@@ -91,7 +93,8 @@ var definedRequests = [][]byte{
 var malformedRequests = map[string][]byte{
 	"an empty body":                                            {},
 	"the operation 0":                                          {0},
-	"the operation 14":                                         {14},
+	"a hold snapshot request with a field":                     {operationHoldSnapshot, 0},
+	"the operation 24":                                         {24},
 	"a sequence request with a field":                          {operationSequence, 0},
 	"the operation 23":                                         {23},
 	"a dictionary request without its bytes":                   setCompressionDictionaryRequest(1, []byte("d"))[:6],

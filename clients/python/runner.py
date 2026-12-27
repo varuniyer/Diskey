@@ -223,6 +223,11 @@ class _Runner:
             case "run":
                 client.run_read_set_transaction(self.attempt, request.attempts)
                 return _Reply()
+            case "hold_snapshot":
+                return _Reply(sequence=client.hold_snapshot())
+            case "release_snapshot":
+                client.release_snapshot()
+                return _Reply()
             case "sequence":
                 return _Reply(sequence=client.sequence())
             case "put":

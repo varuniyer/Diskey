@@ -6,6 +6,10 @@
 
 `transaction(conditions, effects)` takes `AtVersion(key, version)`, `Absent(key)`, `AtValue(key, value)`, and `RangeCondition(start, end, sequence)` conditions and the effects `Put`, `Delete`, and `Add`, and returns `None` when a condition fails. `AtValue` holds while the key holds exactly that value, so `transaction([AtValue(key, value)], [Delete(key)])` deletes a key only while it holds the value. A read set records versions, absence, and range conditions, and its requests carry only those.
 
+## Snapshots
+
+`hold_snapshot` keeps the server's present state for the connection and returns its sequence number, and `release_snapshot` returns the connection's reads to the present state (see [Protocol](protocol.md#hold-snapshot-operation-14)).
+
 ## Previous Values
 
 `put_returning_previous(key, value)` and `delete_returning_previous(key)` send operations 12 and 13 and return `Previous(version, entry)`. The `version` is the new version of a put or the sequence number of a delete. The `entry` is an `Entry` that holds the key, the replaced value, and that value's version, or `None` when the key held no value. A reply of Invalid, which the limit of one commit's previous values causes, raises `ServerError` with status 7.

@@ -15,6 +15,7 @@ _GET, _MULTI_GET, _SCAN, _COUNT, _PUT, _DELETE, _TRANSACTION, _LEASE, _RANGE_SCA
     1, 12
 )
 _PUT_RETURNING_PREVIOUS, _DELETE_RETURNING_PREVIOUS = 12, 13
+_HOLD_SNAPSHOT, _RELEASE_SNAPSHOT = 14, 15
 _SET_CREDENTIAL, _DELETE_CREDENTIAL, _LIST_CREDENTIALS, _DELETE_PROJECT_KEYS = range(16, 20)
 _SET_COMPRESSION_DICTIONARY = 22
 _OK, _REFUSED = 0, 1
@@ -364,6 +365,15 @@ class Client:
     def sequence(self) -> int:
         """Returns the sequence number of the state that the server holds now. A replica returns its own."""
         return self._call(bytes([_SEQUENCE])).uint64()
+
+    def hold_snapshot(self) -> int:
+        """Keeps the server's present state for this connection and returns its sequence number. The connection's
+        reads answer from that state until release_snapshot, or fail once the server's limit on its age passes."""
+        return self._call(bytes([_HOLD_SNAPSHOT])).uint64()
+
+    def release_snapshot(self) -> None:
+        """Returns the connection's reads to the server's present state."""
+        _ = self._call(bytes([_RELEASE_SNAPSHOT]))
 
     def _sequence_and_call(self, body: bytes) -> tuple[int, _Fields]:
         """Sends the Sequence request and the body's request together and returns the sequence number and the reply."""

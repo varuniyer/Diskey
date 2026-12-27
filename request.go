@@ -21,6 +21,8 @@ const (
 	operationSequence                 = 11
 	operationPutReturningPrevious     = 12
 	operationDeleteReturningPrevious  = 13
+	operationHoldSnapshot             = 14
+	operationReleaseSnapshot          = 15
 	operationSetCredential            = 16
 	operationDeleteCredential         = 17
 	operationListCredentials          = 18
@@ -77,9 +79,14 @@ func isStream(operation byte) bool {
 	return operation == operationStream || operation == operationStreamSynchronous
 }
 
-// isRead reports whether an operation reads the store and changes nothing.
+// isRead reports whether an operation changes nothing in the store, as a read or a held snapshot does.
 func isRead(operation byte) bool {
-	return operation >= operationGet && operation <= operationCount || operation == operationRangeScan || operation == operationSequence
+	return operation >= operationGet && operation <= operationCount || operation == operationRangeScan || operation == operationSequence || isSnapshot(operation)
+}
+
+// isSnapshot reports whether an operation holds or releases a connection's snapshot.
+func isSnapshot(operation byte) bool {
+	return operation == operationHoldSnapshot || operation == operationReleaseSnapshot
 }
 
 // isWrite reports whether an operation joins a commit of the committer.
@@ -280,7 +287,7 @@ func decodeRequest(body []byte) (incomingRequest request, defined bool) {
 	case operationSetCompressionDictionary:
 		incomingRequest.number, incomingRequest.dictionary = frameFields.uint32(), frameFields.bytes()
 		defined = true
-	case operationListCredentials, operationSequence:
+	case operationListCredentials, operationSequence, operationHoldSnapshot, operationReleaseSnapshot:
 		defined = true
 	case operationStream:
 		incomingRequest.segment, incomingRequest.offset, incomingRequest.value = frameFields.uint32(), frameFields.uint64(), frameFields.bytes()
