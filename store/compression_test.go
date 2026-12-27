@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"strings"
@@ -327,4 +328,277 @@ func checkpointedBytes(files map[string][]byte) (size int) {
 		}
 	}
 	return size
+}
+
+// compressedPrimary returns a store that holds 200 compressible values of 2000 bytes, and the files of its disk.
+func compressedPrimary(t *testing.T) (*Store, *memoryFileSystem) {
+	store, memory := compressedStore(t, 256, 5)
+	for i := range 200 {
+		put(t, store, fmt.Sprintf("key%03d", i), compressible(2000+i))
+	}
+	return store, memory
+}
+
+// TestReplicaAndBackupCopyStoredBytes checks that a replica and a backup hold the primary's log byte for byte, which
+// is smaller than the values they carry, and that each reads the same values.
+func TestReplicaAndBackupCopyStoredBytes(t *testing.T) {
+	primary, memory := compressedPrimary(t)
+	log := memory.volatile()["00000000.log"]
+	if raw := 200 * 2000; len(log) > raw/5 {
+		t.Fatalf("the primary's log holds %d bytes for %d bytes of compressible values", len(log), raw)
+	}
+	replicaMemory := newMemoryFileSystem(nil)
+	replica, err := openOn(replicaMemory, "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pull(primary, replica, 4096); err != nil {
+		t.Fatal(err)
+	}
+	if got := replicaMemory.volatile()["00000000.log"]; !bytes.Equal(got, log) {
+		t.Errorf("the replica's log holds %d bytes and the primary's %d", len(got), len(log))
+	}
+	backups := newMemoryFileSystem(nil)
+	summary, err := backupOn(memory, backups, "d", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := backups.volatile()["00000000.log"]; !bytes.Equal(got, log) || summary.Size != int64(len(backups.volatile()[treeName])+len(log)) {
+		t.Errorf("the backup holds %d bytes of log in a summary of %d bytes, and the primary's log %d", len(got), summary.Size, len(log))
+	}
+	restored, err := openOn(newMemoryFileSystem(backups.volatile()), "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, store := range []*Store{replica, restored} {
+		found, err := contents(store)
+		if err != nil || len(found) != 200 || found["key007"] != string(compressible(2007)) {
+			t.Errorf("a copy holds %d keys, %v", len(found), err)
+		}
+	}
+}
+
+func TestCheckpointKeepsValuesCompressed(t *testing.T) {
+	store, memory := compressedPrimary(t)
+	if err := store.Checkpoint(); err != nil {
+		t.Fatal(err)
+	}
+	if size := checkpointedBytes(memory.volatile()); size > 200*2000/5 || !compressedOf(store, "key100") {
+		t.Errorf("the tree and the value files hold %d bytes, and key100 is compressed: %v", size, compressedOf(store, "key100"))
+	}
+	requireGet(t, store, "key100", string(compressible(2100)), 101)
+}
+
+// TestVerifyAndCopiesCheckStoredBytesWithoutInflating gives each reader a compressed put whose stored bytes fail to
+// inflate and whose checksum holds. Verify, a replica, a backup, and a checkpoint accept it, and a get returns the
+// damaged-value error.
+func TestVerifyAndCopiesCheckStoredBytesWithoutInflating(t *testing.T) {
+	log := logWithStoredValue([]byte{0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff})
+	if _, err := verifyBytes(log); err != nil {
+		t.Errorf("verify returned %v", err)
+	}
+	memory := newMemoryFileSystem(withLog(log))
+	backups := newMemoryFileSystem(nil)
+	if _, err := backupOn(memory, backups, "d", "b"); err != nil {
+		t.Errorf("backup returned %v", err)
+	}
+	store, err := openOn(newMemoryFileSystem(memory.volatile()), "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replica, err := openOn(newMemoryFileSystem(nil), "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pull(store, replica, 4096); err != nil {
+		t.Errorf("a pull returned %v", err)
+	}
+	if err := store.Checkpoint(); err != nil {
+		t.Errorf("a checkpoint returned %v", err)
+	}
+	if _, _, _, err := getFrom(store, "a"); err == nil {
+		t.Error("a get returned no error")
+	}
+}
+
+// TestVerifyRefusesAFlippedBitInStoredBytes flips each bit of one compressed value's stored bytes and its checksum.
+func TestVerifyRefusesAFlippedBitInStoredBytes(t *testing.T) {
+	log := logWithStoredValue(storedFrom(compressible(300)))
+	for offset := headerBytes + 8 + 1 + 4 + 1 + 8 + 4; offset < len(log)-headerBytes; offset++ {
+		for bit := range 8 {
+			damaged := bytes.Clone(log)
+			damaged[offset] ^= 1 << bit
+			if _, err := verifyBytes(damaged); err == nil {
+				t.Fatalf("verify accepted a log with bit %d of byte %d flipped", bit, offset)
+			}
+		}
+	}
+}
+
+// jsonLike returns n bytes of one JSON-like record layout with the number i in each field, so values of
+// different i resemble each other.
+func jsonLike(i, n int) []byte {
+	record := fmt.Sprintf(`{"id":%d,"status":"active","owner":"user%d@example.org","labels":["alpha","beta","gamma"],"note":"measurement %d finished"},`, i, i%7, i)
+	return bytes.Repeat([]byte(record), n/len(record)+1)[:n]
+}
+
+func setDictionary(t testing.TB, store *Store, number uint32, dictionary []byte) error {
+	t.Helper()
+	return store.Update(func(transaction *Transaction) error { return transaction.SetCompressionDictionary(number, dictionary) })
+}
+
+// headerOf returns the dictionary number that a stored value names.
+func headerOf(t testing.TB, store *Store, key string) uint32 {
+	t.Helper()
+	held, found := heldUnder(store, key)
+	if !found || !held.isCompressed {
+		t.Fatalf("%q is not a compressed value", key)
+	}
+	stored, err := store.current().appendStored(nil, key, held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return binary.BigEndian.Uint32(stored)
+}
+
+func TestADictionaryShrinksTheValuesThatFollowIt(t *testing.T) {
+	store, memory := compressedStore(t, 64, 5)
+	sample := jsonLike(1, 300)
+	put(t, store, "before", sample)
+	if err := setDictionary(t, store, 4, jsonLike(2, 5000)); err != nil {
+		t.Fatal(err)
+	}
+	put(t, store, "after", sample)
+	if headerOf(t, store, "before") != 0 || headerOf(t, store, "after") != 4 {
+		t.Errorf("the values name the dictionaries %d and %d", headerOf(t, store, "before"), headerOf(t, store, "after"))
+	}
+	before, _ := store.find("before")
+	after, _ := store.find("after")
+	if len(after.logged) >= len(before.logged) {
+		t.Errorf("a value of %d bytes stores %d bytes without the dictionary and %d with it", len(sample), len(before.logged), len(after.logged))
+	}
+	check := func(store *Store, when string) {
+		requireGet(t, store, "before", string(sample), 1)
+		requireGet(t, store, "after", string(sample), 3)
+		if t.Failed() {
+			t.Fatalf("%s: a read failed", when)
+		}
+	}
+	check(store, "before a reopen")
+	if err := store.Checkpoint(); err != nil {
+		t.Fatal(err)
+	}
+	check(store, "after a checkpoint")
+	reopened, err := openOn(newMemoryFileSystem(memory.volatile()), "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(reopened, "after a reopen")
+	replica, err := openOn(newMemoryFileSystem(nil), "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pull(store, replica, 4096); err != nil {
+		t.Fatal(err)
+	}
+	check(replica, "on a replica")
+}
+
+func TestACommitUsesTheHighestDictionaryOfTheCommitsBeforeIt(t *testing.T) {
+	store, _ := compressedStore(t, 64, 5)
+	for _, number := range []uint32{2, 9} {
+		if err := setDictionary(t, store, number, jsonLike(int(number), 3000)); err != nil {
+			t.Fatal(err)
+		}
+		put(t, store, fmt.Sprint("value", number), jsonLike(5, 400))
+	}
+	for number, key := range map[uint32]string{2: "value2", 9: "value9"} {
+		if got := headerOf(t, store, key); got != number {
+			t.Errorf("%s names the dictionary %d, not %d", key, got, number)
+		}
+		held, _ := heldUnder(store, key)
+		requireGet(t, store, key, string(jsonLike(5, 400)), held.version)
+	}
+	err := store.Update(func(transaction *Transaction) error {
+		if err := transaction.SetCompressionDictionary(12, jsonLike(1, 3000)); err != nil {
+			return err
+		}
+		transaction.Put([]byte("same"), jsonLike(5, 400))
+		return nil
+	})
+	if err != nil || headerOf(t, store, "same") != 9 {
+		t.Errorf("a value in the commit of dictionary 12 names the dictionary %d, %v", headerOf(t, store, "same"), err)
+	}
+}
+
+func TestSetCompressionDictionaryRefusesWhatItCannotStore(t *testing.T) {
+	store, _ := compressedStore(t, 64, 5)
+	if err := setDictionary(t, store, 5, []byte("abc")); err != nil {
+		t.Fatal(err)
+	}
+	for name, attempt := range map[string]func(*Transaction) error{
+		"number 0": func(transaction *Transaction) error { return transaction.SetCompressionDictionary(0, []byte("abc")) },
+		"no bytes": func(transaction *Transaction) error { return transaction.SetCompressionDictionary(6, nil) },
+		"over 32 KiB": func(transaction *Transaction) error {
+			return transaction.SetCompressionDictionary(6, make([]byte, 32<<10+1))
+		},
+		"the stored number": func(transaction *Transaction) error { return transaction.SetCompressionDictionary(5, []byte("abc")) },
+		"a lower number":    func(transaction *Transaction) error { return transaction.SetCompressionDictionary(4, []byte("abc")) },
+		"two in a commit": func(transaction *Transaction) error {
+			return errors.Join(transaction.SetCompressionDictionary(8, []byte("abc")), transaction.SetCompressionDictionary(7, []byte("abc")))
+		},
+	} {
+		if err := store.Update(attempt); !errors.Is(err, ErrDictionary) {
+			t.Errorf("%s: the commit returned %v", name, err)
+		}
+	}
+	if err := setDictionary(t, store, 6, make([]byte, 32<<10)); err != nil {
+		t.Errorf("a dictionary of 32 KiB returned %v", err)
+	}
+	if got := store.current().highestDictionary(); got != 6 {
+		t.Errorf("the highest dictionary is %d", got)
+	}
+}
+
+func TestDictionaryValuesStayRaw(t *testing.T) {
+	store, _ := compressedStore(t, 1, 5)
+	if err := setDictionary(t, store, 1, jsonLike(1, 4000)); err != nil {
+		t.Fatal(err)
+	}
+	if compressedOf(store, dictionaryKey(1)) {
+		t.Error("a dictionary was stored compressed")
+	}
+}
+
+// TestOpenRefusesAValueWhoseDictionaryIsAbsent opens a log whose compressed put names the dictionary 7.
+func TestOpenRefusesAValueWhoseDictionaryIsAbsent(t *testing.T) {
+	stored := storedFrom(compressible(500))
+	stored[3] = 7
+	_, err := openOn(newMemoryFileSystem(withLog(logWithStoredValue(stored))), "d")
+	if err == nil || !strings.Contains(err.Error(), "damaged") || !strings.Contains(err.Error(), "dictionary 7") {
+		t.Errorf("open returned %v", err)
+	}
+}
+
+// TestDamagedDictionaryFailsEveryValueThatNamesIt flips bits of a dictionary in the tree, one at a time, and
+// reads a value that names the dictionary. The read must return an error.
+func TestDamagedDictionaryFailsEveryValueThatNamesIt(t *testing.T) {
+	store, memory := compressedStore(t, 64, 5)
+	dictionary := jsonLike(1, 200)
+	if err := setDictionary(t, store, 1, dictionary); err != nil {
+		t.Fatal(err)
+	}
+	put(t, store, "a", jsonLike(3, 500))
+	if err := store.Checkpoint(); err != nil {
+		t.Fatal(err)
+	}
+	files := memory.volatile()
+	name, start := fileHolding(t, files, dictionary)
+	for offset := start; offset < start+len(dictionary); offset++ {
+		for bit := range 8 {
+			if value, _, _, err := getFrom(flipped(t, files, name, offset, bit), "a"); err == nil {
+				t.Fatalf("flipping bit %d of byte %d of the dictionary left a read that returned %d bytes", bit, offset-start, len(value))
+			}
+		}
+	}
 }
