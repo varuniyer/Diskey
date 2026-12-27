@@ -2,9 +2,16 @@ package store
 
 import (
 	"bytes"
+	"fmt"
+	"io"
 	"maps"
+	"math"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -177,4 +184,303 @@ func TestBackupRefusesAShortEarlierSegment(t *testing.T) {
 			t.Errorf("%s: the backup returned %v, %v and left %d files", name, summary, err, len(destination.volatile()))
 		}
 	}
+}
+
+// An observedFileSystem calls before ahead of each call that reaches the disk through it, passing the call's
+// name, or seek-end for a seek to the end of a file. A test steps a store there, between two calls of a backup.
+type observedFileSystem struct {
+	fileSystem
+	before func(name string)
+}
+
+type observedFile struct {
+	file
+	before func(name string)
+}
+
+func (observed observedFileSystem) OpenFile(name string, flag int, mode os.FileMode) (file, error) {
+	observed.before("open")
+	opened, err := observed.fileSystem.OpenFile(name, flag, mode)
+	if err != nil {
+		return nil, err
+	}
+	return observedFile{opened, observed.before}, nil
+}
+
+func (observed observedFileSystem) Share(opened file) error {
+	return observed.fileSystem.Share(opened.(observedFile).file)
+}
+
+func (observed observedFileSystem) Shared(opened file) bool {
+	return observed.fileSystem.Shared(opened.(observedFile).file)
+}
+
+func (observed observedFileSystem) ReadDirectory(directory string) ([]string, error) {
+	observed.before("readdir")
+	return observed.fileSystem.ReadDirectory(directory)
+}
+
+func (observed observedFile) Read(to []byte) (int, error) {
+	observed.before("read")
+	return observed.file.Read(to)
+}
+
+func (observed observedFile) Seek(offset int64, whence int) (int64, error) {
+	if whence == io.SeekEnd {
+		observed.before("seek-end")
+	} else {
+		observed.before("seek")
+	}
+	return observed.file.Seek(offset, whence)
+}
+
+// entriesOf returns every entry of a store with its version.
+func entriesOf(store *Store) (entries []Entry, err error) {
+	err = store.View(func(reader Reader) (err error) {
+		entries, _, err = reader.Scan(Range{}, false, math.MaxInt)
+		return err
+	})
+	return entries, err
+}
+
+// TestBackupBetweenCalls runs one step of a workload, a commit, a checkpoint, or a reopen, between each two
+// calls that a backup makes to the source. The backup must succeed and hold what the source held when the
+// backup took the size of its last segment.
+func TestBackupBetweenCalls(t *testing.T) {
+	runs := 0
+	for seed := uint64(1); seed <= 3; seed++ {
+		steps := workload(seed)
+		// The states of a run without a backup, by sequence number, are what a backup may hold.
+		clean := newMemoryFileSystem(nil)
+		store, err := openOn(clean, "d")
+		if err != nil {
+			t.Fatal(err)
+		}
+		states := map[uint64][]Entry{}
+		for i, workloadStep := range steps {
+			if store, err = runStep(store, clean, workloadStep); err != nil && err != errCondition {
+				t.Fatalf("step %d: %v", i, err)
+			}
+			if states[store.sequence], err = entriesOf(store); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i, workloadStep := range steps {
+			// A run with the step at call -1 counts the calls. Each later run puts the step before one call.
+			for point, calls := -1, 0; point < calls || point == -1; point++ {
+				memory := newMemoryFileSystem(nil)
+				store, err := openOn(memory, "d")
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, earlier := range steps[:i] {
+					if store, err = runStep(store, memory, earlier); err != nil && err != errCondition {
+						t.Fatal(err)
+					}
+				}
+				seen, sequenceAtSize, taken := 0, uint64(0), false
+				source := observedFileSystem{memory, func(name string) {
+					if seen == point {
+						store, _ = runStep(store, memory, workloadStep)
+					}
+					seen++
+					// Each listing starts an attempt, and the first seek to the end of the segment takes its size.
+					if name == "readdir" {
+						taken = false
+					} else if name == "seek-end" && !taken {
+						sequenceAtSize, taken = store.sequence, true
+					}
+				}}
+				destination := newMemoryFileSystem(nil)
+				summary, err := backupOn(source, destination, "d", "b")
+				if point == -1 {
+					calls = seen
+				}
+				where := fmt.Sprintf("workload %d, step %d (%s) before call %d of %d", seed, i, workloadStep.name, point, calls)
+				if err != nil {
+					t.Fatalf("%s: %v", where, err)
+				}
+				runs++
+				restoredStore, err := openGuarded(newMemoryFileSystem(destination.volatile()), "b")
+				if err != nil {
+					t.Fatalf("%s: %v", where, err)
+				}
+				found, err := entriesOf(restoredStore)
+				if err != nil || summary.Sequence != sequenceAtSize || restoredStore.sequence != sequenceAtSize || !reflect.DeepEqual(found, states[sequenceAtSize]) {
+					t.Fatalf("%s: the backup has sequence %d, the store had %d when the backup took its size, and the restored store holds %d entries at sequence %d against %d entries of that sequence, %v", where, summary.Sequence, sequenceAtSize, len(found), restoredStore.sequence, len(states[sequenceAtSize]), err)
+				}
+			}
+		}
+	}
+	t.Logf("%d backups ran, each with one step of the workload before a different call of the backup.", runs)
+}
+
+// TestBackupPowerCut cuts the power after each operation that a backup writes to its destination. A state that
+// the power cut leaves may hold the temporary file, and one that holds the tree must verify and equal the
+// backup that the command returns. Once the backup has returned, every state must hold the tree.
+func TestBackupPowerCut(t *testing.T) {
+	prefixes, states, violations := 0, 0, 0
+	for seed := uint64(1); seed <= 3; seed++ {
+		steps := workload(seed)
+		for i := 0; i <= len(steps); i += 3 {
+			memory := newMemoryFileSystem(nil)
+			store, err := openOn(memory, "d")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, earlier := range steps[:i] {
+				if store, err = runStep(store, memory, earlier); err != nil && err != errCondition {
+					t.Fatal(err)
+				}
+			}
+			destination := newMemoryFileSystem(nil)
+			summary, err := backupOn(memory, destination, "d", "b")
+			if err != nil {
+				t.Fatal(err)
+			}
+			final, returned := destination.volatile(), len(destination.operations)
+			base := newPowerCutBase(nil)
+			for n := 0; n <= returned; n++ {
+				if n > 0 {
+					base.advance(destination.operations[n-1])
+				}
+				prefixes++
+				base.states(rand.New(rand.NewPCG(seed, uint64(i*1000+n))), 64, func(files map[string][]byte, description string) {
+					states++
+					fail := func(format string, arguments ...any) {
+						if violations++; violations <= 8 {
+							t.Errorf("workload %d, %d steps, power cut after operation %d of %d, state [%s]: %s", seed, i, n, returned, description, fmt.Sprintf(format, arguments...))
+						}
+					}
+					_, held := files[treeName]
+					if n == returned && !held {
+						fail("the backup returned and the power cut lost the tree")
+					}
+					for name := range files {
+						if _, expected := final[name]; !expected && name != treeName+".tmp" {
+							fail("the directory holds %s", name)
+						}
+					}
+					if held {
+						if got, err := verifyOn(newMemoryFileSystem(files), "d", treeName); err != nil || got != summary {
+							fail("the store verifies as %v, %v and the backup is %v", got, err, summary)
+						}
+					}
+				})
+			}
+		}
+	}
+	t.Logf("The test cut the power after %d prefixes of the backups' operations, which left %d distinct states, and %d were violations.", prefixes, states, violations)
+}
+
+// TestBackupFaults fails each call of a backup in turn on the source and on the destination, alone and with every
+// later call of its name, and on the destination again with every removal failing. A failed backup leaves its
+// destination empty, or a temporary tree or a verifying store when a removal failed, and the source commits.
+func TestBackupFaults(t *testing.T) {
+	steps := workload(1)
+	points, failures := 0, 0
+	for _, upTo := range []int{len(steps) / 2, len(steps)} {
+		prepare := func() (*memoryFileSystem, *Store) {
+			memory := newMemoryFileSystem(nil)
+			store, err := openOn(memory, "d")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, workloadStep := range steps[:upTo] {
+				if store, err = runStep(store, memory, workloadStep); err != nil && err != errCondition {
+					t.Fatal(err)
+				}
+			}
+			return memory, store
+		}
+		memory, store := prepare()
+		if _, err := contents(store); err != nil {
+			t.Fatal(err)
+		}
+		counting, baseline := newMemoryFileSystem(nil), maps.Clone(memory.counts)
+		if _, err := backupOn(memory, counting, "d", "b"); err != nil {
+			t.Fatal(err)
+		}
+		for _, onSource := range []bool{true, false} {
+			for _, injection := range injections {
+				called := counting.counts[injection.name]
+				if onSource {
+					called = memory.counts[injection.name] - baseline[injection.name]
+				}
+				for _, variant := range []string{"alone", "repeating", "with failing removals"} {
+					repeating, removalsFail := variant == "repeating", variant == "with failing removals"
+					if removalsFail && onSource {
+						continue
+					}
+					for index := range called {
+						source, store := prepare()
+						before, err := contents(store)
+						if err != nil {
+							t.Fatal(err)
+						}
+						destination := newMemoryFileSystem(nil)
+						target, first := destination, index
+						if onSource {
+							target, first = source, source.counts[injection.name]+index
+						}
+						injected := injection.fault
+						target.inject = func(faultCall call) *fault {
+							if faultCall.name == injection.name && (faultCall.index == first || (repeating && faultCall.index > first)) {
+								return &injected
+							}
+							if removalsFail && faultCall.name == "remove" {
+								return &fault{err: errDiskFault}
+							}
+							return nil
+						}
+						operations := len(source.operations)
+						_, err = backupOn(source, destination, "d", "b")
+						target.inject = nil
+						points++
+						fail := func(format string, arguments ...any) {
+							if failures++; failures <= 8 {
+								t.Errorf("%s: %s", fmt.Sprintf("%s on the %s, call %d of its name, %s, after %d steps", injection.label, map[bool]string{true: "source", false: "destination"}[onSource], index, variant, upTo), fmt.Sprintf(format, arguments...))
+							}
+						}
+						files := destination.volatile()
+						if err == nil {
+							fail("the backup returned nil")
+						}
+						if err != nil && !removalsFail && len(files) > 0 {
+							fail("the backup failed with %v and the destination holds %v", err, slices.Sorted(maps.Keys(files)))
+						}
+						for name := range files {
+							if _, isValues := valueNumber(name); !isValues && name != treeName && name != temporaryTreeName && !strings.HasSuffix(name, ".log") {
+								fail("the destination holds %s", name)
+							}
+						}
+						if _, held := files[treeName]; held {
+							if _, verifyErr := verifyOn(newMemoryFileSystem(files), "b", treeName); verifyErr != nil {
+								fail("the store of a failed backup fails verify with %v", verifyErr)
+							}
+						}
+						if len(source.operations) != operations {
+							fail("the backup changed the source disk")
+						}
+						if err := commitStep(store, step{changes: []change{{key: "~after", value: []byte("backup")}}}); err != nil {
+							fail("a commit after the backup failed with %v", err)
+							continue
+						}
+						store.Close()
+						again, err := openGuarded(newMemoryFileSystem(source.volatile()), "d")
+						if err != nil {
+							fail("the open after the backup failed with %v", err)
+							continue
+						}
+						expected := maps.Clone(before)
+						expected["~after"] = "backup"
+						if found, err := contents(again); err != nil || !maps.Equal(found, expected) {
+							fail("after a commit and a reopen the source holds %s, %v and the model holds %s", short(found), err, short(expected))
+						}
+					}
+				}
+			}
+		}
+	}
+	t.Logf("A fault ran at %d points of a backup with %d violations.", points, failures)
 }
