@@ -74,8 +74,9 @@ type server struct {
 	requestSemaphore byteSemaphore
 	replySemaphore   byteSemaphore
 	acknowledgments  atomic.Pointer[store.Acknowledgments]
-	connections      atomic.Uint64
+	connectionIDs    atomic.Uint64
 	snapshots        chan struct{}
+	metrics          metrics
 }
 
 // newServer loads each project's credential from the store.
@@ -219,7 +220,9 @@ func (server *server) serve(listener net.Listener) error {
 			return err
 		}
 		go func() {
+			server.metrics.connections.Add(1)
 			server.serveConnection(socket)
+			server.metrics.connections.Add(-1)
 			socket.Close()
 			<-open
 		}()
@@ -261,9 +264,13 @@ func readFrame(reader *bufio.Reader, most uint32, frame *[]byte) (body []byte, t
 func (server *server) serveConnection(socket net.Conn) {
 	reader, writer := bufio.NewReaderSize(socket, 64<<10), bufio.NewWriterSize(socket, 64<<10)
 	var length [4]byte
-	send := func(reply []byte) {
+	sendLength := func(reply []byte) {
+		server.metrics.replies[reply[0]].Add(1)
 		binary.BigEndian.PutUint32(length[:], uint32(len(reply)))
 		writer.Write(length[:])
+	}
+	send := func(reply []byte) {
+		sendLength(reply)
 		writer.Write(reply)
 	}
 	// replies is the buffer that the next read's reply starts in. send copies a reply or writes it
@@ -301,7 +308,7 @@ func (server *server) serveConnection(socket net.Conn) {
 		return
 	}
 	// connectedReplica is the replica that this connection reports for, which the acknowledgments forget when the connection ends.
-	connectedReplica := replicaConnection{connection: server.connections.Add(1)}
+	connectedReplica := replicaConnection{connection: server.connectionIDs.Add(1)}
 	defer connectedReplica.leave(server)
 	// snapshot is the one that the connection holds, which its reads answer from.
 	var snapshot connectionSnapshot
@@ -325,6 +332,7 @@ func (server *server) serveConnection(socket net.Conn) {
 			return
 		}
 		incomingRequest := &next.request
+		server.metrics.count(incomingRequest.operation)
 		administrative := incomingRequest.operation >= operationSetCredential && !isStream(incomingRequest.operation)
 		switch {
 		case isStream(incomingRequest.operation) && from == server.credentials.replication:
@@ -354,8 +362,7 @@ func (server *server) serveConnection(socket net.Conn) {
 			} else {
 				keptUnits := min(units, unitsFor(len(reply)))
 				server.replySemaphore.release(units - keptUnits)
-				binary.BigEndian.PutUint32(length[:], uint32(len(reply)))
-				writer.Write(length[:])
+				sendLength(reply)
 				err := writer.Flush()
 				if err == nil {
 					err = server.transfer(socket.SetWriteDeadline, socket.Write, reply)
@@ -384,6 +391,7 @@ func (server *server) serveConnection(socket net.Conn) {
 				if held.err != nil || held.status != statusOK || !isWrite(held.request.operation) {
 					break
 				}
+				server.metrics.count(held.request.operation)
 				submitted.writes = append(submitted.writes, &write{request: held.request, from: from})
 				submitted.size += held.size
 				held = nil

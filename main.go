@@ -86,6 +86,48 @@ func hashCommand() {
 	fmt.Println(hash)
 }
 
+// listenOn returns the listener of a flag's address, or of the inherited socket that fd/N names. With local it
+// stops the program with refusalFormat for an address that other machines reach.
+func listenOn(flagName, listen string, local bool, refusalFormat string) net.Listener {
+	if number, inherited := strings.CutPrefix(listen, "fd/"); inherited {
+		descriptor, err := strconv.ParseUint(number, 10, 31)
+		if err != nil {
+			log.Fatalf("%s fd/N takes a descriptor's number as N, and it names %s.", flagName, listen)
+		}
+		file := os.NewFile(uintptr(descriptor), listen)
+		listener, err := net.FileListener(file)
+		if err != nil {
+			log.Fatal(err)
+		}
+		// The listener holds a duplicate of the descriptor.
+		file.Close()
+		switch address := listener.Addr().(type) {
+		case *net.TCPAddr:
+			if local && !address.AddrPort().Addr().Unmap().IsLoopback() {
+				log.Fatalf(refusalFormat, listen)
+			}
+		case *net.UnixAddr:
+			if address.Net != "unix" {
+				log.Fatalf("%s fd/N takes a stream socket, and %s is a %s socket.", flagName, listen, address.Net)
+			}
+		default:
+			log.Fatalf("%s fd/N takes a TCP or Unix stream socket, and %s is a %s socket.", flagName, listen, address.Network())
+		}
+		return listener
+	}
+	if local {
+		address, err := netip.ParseAddrPort(listen)
+		if err != nil || !address.Addr().IsLoopback() {
+			log.Fatalf(refusalFormat, listen)
+		}
+	}
+	listener, err := net.Listen("tcp", listen)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return listener
+}
+
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "hash" {
 		hashCommand()
@@ -105,6 +147,7 @@ func main() {
 	}
 	data := flag.String("data-directory", "", "The server keeps the store in this directory.")
 	listen := flag.String("listen", "127.0.0.1:7001", "The server listens on this address, or with fd/N on the listening socket that its parent passed as descriptor N.")
+	metricsListen := flag.String("metrics-listen", "", "The server answers GET /metrics over HTTP on this loopback address, or with fd/N on an inherited socket. Setting the flag turns on the metrics page, which is off by default.")
 	certificateFile := flag.String("certificate", "", "This file holds the TLS certificate chain in PEM.")
 	keyFile := flag.String("key", "", "This file holds the certificate's private key in PEM.")
 	adminHashFile := flag.String("admin-password-hash", "", "This file holds the line that \"gologdb hash\" printed for the administrative password.")
@@ -166,41 +209,13 @@ func main() {
 		configuration = &tls.Config{Certificates: []tls.Certificate{certificate}}
 	}
 	// Without a certificate the server speaks plain text, which only a Unix socket or a loopback address may carry.
-	const plainRefusal = "Without -certificate and -key, -listen names a loopback address with a port, or fd/N of a Unix socket or a loopback socket, and it names %s."
-	var listener net.Listener
-	if number, inherited := strings.CutPrefix(*listen, "fd/"); inherited {
-		descriptor, err := strconv.ParseUint(number, 10, 31)
-		if err != nil {
-			log.Fatalf("-listen fd/N takes a descriptor's number as N, and it names %s.", *listen)
-		}
-		file := os.NewFile(uintptr(descriptor), *listen)
-		if listener, err = net.FileListener(file); err != nil {
-			log.Fatal(err)
-		}
-		// The listener holds a duplicate of the descriptor.
-		file.Close()
-		switch address := listener.Addr().(type) {
-		case *net.TCPAddr:
-			if configuration == nil && !address.AddrPort().Addr().Unmap().IsLoopback() {
-				log.Fatalf(plainRefusal, *listen)
-			}
-		case *net.UnixAddr:
-			if address.Net != "unix" {
-				log.Fatalf("-listen fd/N takes a stream socket, and %s is a %s socket.", *listen, address.Net)
-			}
-		default:
-			log.Fatalf("-listen fd/N takes a TCP or Unix stream socket, and %s is a %s socket.", *listen, address.Network())
-		}
-	} else {
-		if configuration == nil {
-			address, err := netip.ParseAddrPort(*listen)
-			if err != nil || !address.Addr().IsLoopback() {
-				log.Fatalf(plainRefusal, *listen)
-			}
-		}
-		if listener, err = net.Listen("tcp", *listen); err != nil {
-			log.Fatal(err)
-		}
+	listener := listenOn("-listen", *listen, configuration == nil,
+		"Without -certificate and -key, -listen names a loopback address with a port, or fd/N of a Unix socket or a loopback socket, and it names %s.")
+	var metricsListener net.Listener
+	if *metricsListen != "" {
+		// The metrics go out as plain text to every process that reaches the socket.
+		metricsListener = listenOn("-metrics-listen", *metricsListen, true,
+			"-metrics-listen names a loopback address with a port, or fd/N of a Unix socket or a loopback socket, and it names %s.")
 	}
 	if configuration != nil {
 		listener = tls.NewListener(listener, configuration)
@@ -255,6 +270,10 @@ func main() {
 		os.Exit(0)
 	}()
 	log.Printf("gologdb serves %s on %s.", *data, listener.Addr())
+	if metricsListener != nil {
+		log.Printf("gologdb serves metrics on %s.", metricsListener.Addr())
+		go func() { log.Fatal(server.serveMetrics(metricsListener)) }()
+	}
 	if replicating {
 		server.replica = true
 		replica, err := newReplica(server, opened, *replicaOf, *replicaName, password, *replicaCertificateAuthorityFile)

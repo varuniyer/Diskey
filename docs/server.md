@@ -12,6 +12,7 @@ gologdb -data-directory /var/lib/gologdb -admin-password-hash admin-password-has
 | `-admin-password-hash` | The file that holds the administrative password's hash (see [Credentials](credentials.md)). |
 | `-admin-networks` | The networks from which the administrative credential logs in, as prefixes with commas between them. The default is `127.0.0.0/8,::1/128`. |
 | `-listen` | The address that the server listens on, or `fd/N` for an inherited socket (see [Inherited Sockets](#inherited-sockets)). The default is `127.0.0.1:7001`. |
+| `-metrics-listen` | The loopback address, or `fd/N`, on which the server answers `GET /metrics` (see [Metrics](#metrics)). Setting the flag turns on the metrics page. |
 | `-certificate` and `-key` | The files that hold the TLS certificate chain and its private key in PEM. |
 | `-replica-of`, `-replica-name`, `-replica-password-file`, and `-replica-certificate-authority-file` | The server replicates from the primary at the host and port that `-replica-of` names, which `-replica-password-file` and `-replica-name` log in to, trusting the certificates in `-replica-certificate-authority-file` (see [Replication](replication.md)). |
 | `-compress-minimum-bytes` and `-compression-level` | The server compresses each value of at least that many bytes, 256 by default, with deflate at that level, from 1 to 9 and 5 by default (see [Compression](#compression)). |
@@ -34,6 +35,20 @@ With `-listen fd/N` the server accepts connections on descriptor N, a listening 
 A peer of a Unix socket runs on the server's machine and has no IP address, so `-admin-networks` and `-replication-networks` admit it when they hold `127.0.0.1` or `::1`, as their defaults do. Behind a proxy on the machine that connects to the socket, every client of the proxy therefore logs in from a loopback address, and the proxy's access rules decide which clients reach the administrative and replication credentials.
 
 The server writes its log to standard error. Its first line names the address that it listens on, which shows the port when `-listen` asks for port 0. On SIGTERM or SIGINT the server finishes the commit and the checkpoint in progress, closes the store, and exits.
+
+## Metrics
+
+With `-metrics-listen` the server answers `GET /metrics` over plain HTTP in Prometheus's text format. The address is a loopback address or an inherited Unix or loopback socket, and the page answers every process that reaches the socket.
+
+| Metric | Value |
+| --- | --- |
+| `gologdb_requests_total{operation}` | This counts request frames by operation (see [Protocol](protocol.md)). |
+| `gologdb_replies_total{status}` | This counts replies by status, those to first frames included. |
+| `gologdb_commits_total` and `gologdb_commit_failures_total` | These count the groups of writes that committed and the groups whose commit failed. |
+| `gologdb_sequence` | This is the sequence number of the last commit. |
+| `gologdb_connections` and `gologdb_snapshots` | These count the open client connections and the snapshots that they hold. |
+| `gologdb_replicas_required` and `gologdb_replicas_up_to_date` | A primary with `-synchronous-replicas` reports how many replicas a write waits for and how many are up to date. |
+| `go_memstats_heap_alloc_bytes` and `go_goroutines` | These report the bytes of allocated heap objects and the number of goroutines. |
 
 ## Compression
 

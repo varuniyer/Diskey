@@ -72,7 +72,10 @@ func (server *server) commitGroups() {
 			return nil
 		})
 		if err != nil {
+			server.metrics.commitFailures.Add(1)
 			log.Print("A commit failed: ", err)
+		} else {
+			server.metrics.commits.Add(1)
 		}
 		var through uint64
 		if err == nil {
