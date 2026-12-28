@@ -37,47 +37,6 @@ You need Go, Python, and a checkout of this repository. The steps run the server
        print(client.get(b"greeting"), version)
    ```
 
-## Quickstart for the Go Package
-
-1. Run the tests (see [Durability](docs/durability.md) for what they cover):
-   ```
-   go test ./store
-   ```
-2. Write a program in the checkout that opens a store, commits a key, and reads it back (see [Operations](docs/operations.md)):
-   ```go
-   package main
-
-   import (
-   	"fmt"
-   	"log"
-
-   	"github.com/varuniyer/diskey/store"
-   )
-
-   func main() {
-   	s, err := store.Open(".")
-   	if err != nil {
-   		log.Fatal(err)
-   	}
-   	defer s.Close()
-   	if err := s.Update(func(transaction *store.Transaction) error {
-   		transaction.Put([]byte("greeting"), []byte("hello"))
-   		return nil
-   	}); err != nil {
-   		log.Fatal(err)
-   	}
-   	s.View(func(r store.Reader) error {
-   		value, version, _, err := r.Get([]byte("greeting"))
-   		fmt.Printf("%s at version %d\n", value, version)
-   		return err
-   	})
-   }
-   ```
-3. Save it as `example/main.go`, make a directory for the store, and run the program in it. It prints `hello at version 1`, and a second run prints version 2:
-   ```
-   mkdir data && cd data && go run ../example
-   ```
-
 ## Comparison
 
 The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Amazon DynamoDB (API version 2012-08-10), and Valkey 9.2.2. The page [Comparison](docs/comparison.md) holds the definition of each row, the source of each cell, and each server's language and way of running.
