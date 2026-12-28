@@ -151,11 +151,11 @@ func (client *transactionClient) commit(reads []observation, writes []accountWri
 		conditions = append(conditions, observed.condition())
 	}
 	var effects []effect
-	for _, balanceWrite := range writes {
-		if balanceWrite.deleted {
-			effects = append(effects, effect{operation: effectDelete, key: []byte(accountKey(balanceWrite.account))})
+	for _, planned := range writes {
+		if planned.deleted {
+			effects = append(effects, effect{operation: effectDelete, key: []byte(accountKey(planned.account))})
 		} else {
-			effects = append(effects, effect{operation: effectPut, key: []byte(accountKey(balanceWrite.account)), value: []byte(balanceWrite.value)})
+			effects = append(effects, effect{operation: effectPut, key: []byte(accountKey(planned.account)), value: []byte(planned.value)})
 		}
 	}
 	made := transactionResult{reads: reads, writes: writes, sent: time.Since(client.started).Nanoseconds()}

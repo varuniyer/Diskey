@@ -84,11 +84,11 @@ var readSetTransactionModel = porcupine.Model{
 	Step: func(state, rawCall, rawAnswer any) (bool, any) {
 		held, call, answer := state.(storeState), rawCall.(transactionInput), rawAnswer.(transactionOutput)
 		if call.setup {
-			balanceWrite := call.writes[0]
+			planned := call.writes[0]
 			if answer.sequence <= held.latest {
 				return false, held
 			}
-			held.states[balanceWrite.account], held.latest = stateOfAccount{true, balanceWrite.value, answer.sequence}, answer.sequence
+			held.states[planned.account], held.latest = stateOfAccount{true, planned.value, answer.sequence}, answer.sequence
 			return true, held
 		}
 		outdated := false
@@ -111,8 +111,8 @@ var readSetTransactionModel = porcupine.Model{
 		if answer.sequence <= held.latest {
 			return false, held
 		}
-		for _, balanceWrite := range call.writes {
-			held.states[balanceWrite.account] = stateOfAccount{!balanceWrite.deleted, balanceWrite.value, answer.sequence}
+		for _, planned := range call.writes {
+			held.states[planned.account] = stateOfAccount{!planned.deleted, planned.value, answer.sequence}
 		}
 		held.latest = answer.sequence
 		return true, held
@@ -121,8 +121,9 @@ var readSetTransactionModel = porcupine.Model{
 
 // runTransactions starts the clients, each of which makes the attempts of random types, and returns the
 // history of the attempts and of the setup that came before them.
-func runTransactions(t *testing.T, clients, attempts int) (history []porcupine.Operation, address string) {
-	_, address = startServer(t, nil, keepLimits)
+func runTransactions(t *testing.T, clients, attempts int) []porcupine.Operation {
+	var history []porcupine.Operation
+	_, address := startServer(t, nil, keepLimits)
 	setup := newProject(t, address, nil, "one")
 	started := time.Now()
 	for account := range openedAccounts + 1 {
@@ -154,11 +155,11 @@ func runTransactions(t *testing.T, clients, attempts int) (history []porcupine.O
 		})
 	}
 	running.Wait()
-	return history, address
+	return history
 }
 
 func TestConcurrentTransactionsAreSerializable(t *testing.T) {
-	history, _ := runTransactions(t, 8, 200)
+	history := runTransactions(t, 8, 200)
 	applied, refused, writing := 0, 0, 0
 	for _, entry := range history {
 		if answer := entry.Output.(transactionOutput); answer.applied {
