@@ -196,6 +196,7 @@ type replica struct {
 	directory                    string
 	reported                     synchronousState
 	recorded                     bool
+	answered                     bool
 }
 
 // newReplica makes the replica of a primary at address. A host outside the loopback addresses needs TLS, and
@@ -245,6 +246,7 @@ func (replica *replica) run(ctx context.Context) error {
 		}
 	}()
 	for backoff := time.Second; ctx.Err() == nil; backoff = min(2*backoff, 30*time.Second) {
+		replica.answered = false
 		err := replica.connect(ctx)
 		var fatal fatalError
 		if errors.As(err, &fatal) {
@@ -252,6 +254,9 @@ func (replica *replica) run(ctx context.Context) error {
 		}
 		if ctx.Err() != nil {
 			return nil
+		}
+		if replica.answered {
+			backoff = time.Second
 		}
 		log.Printf("The replica's connection to %s ended: %v. It connects again in %v.", replica.address, err, backoff)
 		select {
@@ -401,6 +406,7 @@ func (replica *replica) ask(call func([]byte, uint32) ([]byte, error), segment u
 	if replica.synchronous {
 		replica.record(received.synchronous)
 	}
+	replica.answered = true
 	replica.primarySequence.Store(received.sequence)
 	replica.primarySize.Store(received.size)
 	return received, nil
