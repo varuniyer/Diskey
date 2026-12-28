@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -284,4 +285,144 @@ func (client *transactionClient) run(transactionType int) (transactionResult, bo
 		return transactionResult{}, false
 	}
 	return client.commit([]observation{observed}, nil)
+}
+
+// The put makes each call a write, so the primary checks the read set and the replica refuses it.
+func commitReadSet(t *testing.T, client *testClient, conditions []condition) byte {
+	t.Helper()
+	reply, err := client.call(transactionRequest(conditions, []effect{{operation: effectPut, key: []byte("result"), value: []byte("done")}}))
+	if err != nil || len(reply) == 0 {
+		t.Fatalf("a transaction answered %q, %v", reply, err)
+	}
+	return reply[0]
+}
+
+// TestAReadSetFromAReplicaIsCheckedAtThePrimary reads from a replica that holds the history up to one
+// sequence number, changes keys on the primary after that number, and requires the primary to refuse
+// exactly the conditions that name a change after the replica's sequence.
+func TestAReadSetFromAReplicaIsCheckedAtThePrimary(t *testing.T) {
+	_, address := startPrimary(t, nil, keepLimits)
+	client := newProject(t, address, nil, "one")
+	for _, key := range []string{"a", "b", "c", "d"} {
+		client.must(t, statusOK, putRequest(key, "first"))
+	}
+	client.must(t, statusOK, deleteRequest("d"))
+	running := startReplica(t, t.TempDir(), address, "")
+	last := client.must(t, statusOK, putRequest("e", "first")).uint64()
+	running.waitFor(t, last)
+	reader := login(t, running.address, nil, "one", "one password")
+	_, versionOfA, _ := reader.get(t, "a")
+	_, sequence := reader.rangeScan(t, "a", "e", 0, "", everything)
+	if replicaSequence := reader.sequence(t); replicaSequence != sequence || sequence != last {
+		t.Fatalf("the replica's sequence is %d, its range scan carries %d, and the primary's last commit is %d", replicaSequence, sequence, last)
+	}
+	// The replica stops replicating, so it serves its state while the primary moves on.
+	running.stop()
+	client.must(t, statusOK, putRequest("a", "second"))
+	client.must(t, statusOK, deleteRequest("c"))
+	client.must(t, statusOK, putRequest("d", "again"))
+	for _, test := range []struct {
+		name       string
+		conditions []condition
+		status     byte
+	}{
+		{"a key whose version changed", []condition{{key: []byte("a"), version: versionOfA}}, statusRefused},
+		{"a range holding a changed key", []condition{{key: []byte("a"), end: []byte("b"), onRange: true, since: sequence}}, statusRefused},
+		{"a range holding a deleted key", []condition{{key: []byte("c"), end: []byte("d"), onRange: true, since: sequence}}, statusRefused},
+		{"a range holding a key that was absent and put again", []condition{{key: []byte("d"), end: []byte("e"), onRange: true, since: sequence}}, statusRefused},
+		{"a range without a changed key", []condition{{key: []byte("b"), end: []byte("c"), onRange: true, since: sequence}}, statusOK},
+		{"a range above the changes", []condition{{key: []byte("e"), end: []byte("f"), onRange: true, since: sequence}}, statusOK},
+	} {
+		if status := commitReadSet(t, client, test.conditions); status != test.status {
+			t.Errorf("%s: the primary answered %d and the test expects %d", test.name, status, test.status)
+		}
+	}
+	if status := commitReadSet(t, reader, []condition{{key: []byte("b"), end: []byte("c"), onRange: true, since: sequence}}); status != statusReplica {
+		t.Errorf("the replica answered a transaction with %d", status)
+	}
+}
+
+func checkTotals(values map[string]string) error {
+	sum, accounts, counted := 0, 0, -1
+	for key, text := range values {
+		value, err := strconv.Atoi(text)
+		if err != nil || value < 0 {
+			return fmt.Errorf("%s holds %q", key, text)
+		}
+		if key == accountKey(accountCount) {
+			counted = value
+		} else {
+			sum, accounts = sum+value, accounts+1
+		}
+	}
+	if sum != openedAccounts*initialBalance || accounts != counted {
+		return fmt.Errorf("the balances hold %d in %d accounts, and n holds %d", sum, accounts, counted)
+	}
+	return nil
+}
+
+// TestConcurrentTransfersKeepTheTotal requires the invariants at every committed read-only transaction and at the end.
+func TestConcurrentTransfersKeepTheTotal(t *testing.T) {
+	const clients, writesOfEach = 16, 25
+	_, address := startServer(t, nil, keepLimits)
+	setup := newProject(t, address, nil, "one")
+	for account := range openedAccounts {
+		setup.must(t, statusOK, putRequest(accountKey(account), fmt.Sprint(initialBalance)))
+	}
+	setup.must(t, statusOK, putRequest(accountKey(accountCount), fmt.Sprint(openedAccounts)))
+	var mutex sync.Mutex
+	applied, refused, readOnlyTransactions := map[int]int{}, 0, 0
+	var running sync.WaitGroup
+	started := time.Now()
+	for clientNumber := range clients {
+		client := &transactionClient{t: t, c: login(t, address, nil, "one", "one password"), random: rand.New(rand.NewPCG(uint64(clientNumber), 3)), started: started}
+		running.Go(func() {
+			for written := 0; written < writesOfEach; {
+				transactionType := client.random.IntN(transactionTypes)
+				done, ok := client.run(transactionType)
+				if !ok {
+					return
+				}
+				mutex.Lock()
+				switch {
+				case !done.applied:
+					refused++
+				case len(done.writes) > 0:
+					written++
+					applied[transactionType]++
+				case transactionType == readAllByPoints:
+					readOnlyTransactions++
+					values := map[string]string{}
+					for _, observed := range done.reads {
+						if observed.found {
+							values[accountKey(observed.account)] = observed.value
+						}
+					}
+					if err := checkTotals(values); err != nil {
+						t.Errorf("a committed read-only transaction broke the invariants: %v", err)
+					}
+				}
+				mutex.Unlock()
+			}
+		})
+	}
+	running.Wait()
+	// A read-only transaction that runs alone always commits, so the check below holds whatever the clients did.
+	alone := &transactionClient{t: t, c: login(t, address, nil, "one", "one password"), random: rand.New(rand.NewPCG(clients, 3)), started: started}
+	if done, ok := alone.run(readAllByPoints); !ok || !done.applied {
+		t.Fatal("a read-only transaction with no other client running was refused")
+	}
+	readOnlyTransactions++
+	values := map[string]string{}
+	listed := setup.scan(t, "", 0, "", everything)
+	for i, key := range listed.keys {
+		values[key] = listed.values[i]
+	}
+	if err := checkTotals(values); err != nil {
+		t.Fatal(err)
+	}
+	if applied[transferByPoints] == 0 || applied[transferByRange] == 0 || applied[openOrClose] == 0 || readOnlyTransactions == 0 || refused == 0 {
+		t.Fatalf("the clients applied %v transactions with writes and %d read-only transactions, and %d were refused", applied, readOnlyTransactions, refused)
+	}
+	t.Logf("The clients applied %v transactions with writes, committed %d read-only transactions, and met %d refusals.", applied, readOnlyTransactions, refused)
 }
