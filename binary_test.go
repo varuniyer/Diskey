@@ -21,7 +21,7 @@ import (
 // buildBinary compiles the server into a new directory and returns the binary's path.
 func buildBinary(t *testing.T) string {
 	t.Helper()
-	built := filepath.Join(t.TempDir(), "gologdb")
+	built := filepath.Join(t.TempDir(), "diskey")
 	if printed, err := exec.Command("go", "build", "-o", built, ".").CombinedOutput(); err != nil {
 		t.Fatalf("the build failed: %v\n%s", err, printed)
 	}

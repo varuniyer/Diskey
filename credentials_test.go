@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 // attempt sends a first frame on a new connection and returns the reply.

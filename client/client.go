@@ -1,4 +1,4 @@
-// Package client is a client of a gologdb server by docs/protocol.md, on Go's standard library.
+// Package client is a client of a diskey server by docs/protocol.md, on Go's standard library.
 package client
 
 import (

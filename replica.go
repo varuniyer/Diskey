@@ -19,7 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 // roleFile is the name of the file that marks a data directory as a replica's, and roleText is its content, the text follower.
@@ -40,7 +40,7 @@ func checkDirectoryRole(data string, replicating bool) error {
 			return fmt.Errorf("%s holds %q, and a replica's role file holds %q", filepath.Join(data, roleFile), held, roleText)
 		}
 		if !replicating {
-			return fmt.Errorf("%s is a replica's directory, so start the server with -replica-of, or run \"gologdb promote -data-directory %s\" to make it a primary's", data, data)
+			return fmt.Errorf("%s is a replica's directory, so start the server with -replica-of, or run \"diskey promote -data-directory %s\" to make it a primary's", data, data)
 		}
 		return nil
 	}
@@ -95,7 +95,7 @@ func promoteCommand(arguments []string) {
 	data := flags.String("data-directory", "", "The replica's data directory, which no server has open.")
 	acceptLoss := flags.Bool("accept-loss", false, "Promote although the checks below find that an acknowledged write may be lost.")
 	primarySequence := flags.String("primary-sequence", "", "The old primary's sequence number, which the replica must hold.")
-	primaryData := flags.String("primary-data", "", "The old primary's directory, whose sequence number gologdb verify prints.")
+	primaryData := flags.String("primary-data", "", "The old primary's directory, whose sequence number diskey verify prints.")
 	otherSequences := flags.String("other-sequences", "", "The other replicas' sequence numbers, separated by commas.")
 	flags.Parse(arguments)
 	if *data == "" || flags.NArg() > 0 || (*primarySequence != "" && *primaryData != "") {

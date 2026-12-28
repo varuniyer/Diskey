@@ -257,10 +257,10 @@ func TestMain(m *testing.M) {
 	// Small pages give a small workload a tree of several levels and values that go to value files. The writer process
 	// takes them too, because a test reads the stores that it leaves.
 	pageBytes = 512
-	if directory := os.Getenv("GOLOGDB_WRITER_DIRECTORY"); directory != "" {
-		writer(directory, os.Getenv("GOLOGDB_BACKUP_DIRECTORY"))
+	if directory := os.Getenv("DISKEY_WRITER_DIRECTORY"); directory != "" {
+		writer(directory, os.Getenv("DISKEY_BACKUP_DIRECTORY"))
 	}
-	if directory := os.Getenv("GOLOGDB_OPEN_DIRECTORY"); directory != "" {
+	if directory := os.Getenv("DISKEY_OPEN_DIRECTORY"); directory != "" {
 		if _, err := Open(directory); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

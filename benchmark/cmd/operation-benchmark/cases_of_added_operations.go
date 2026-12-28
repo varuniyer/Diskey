@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"sync"
 
-	"GoLogDB/client"
+	"github.com/varuniyer/diskey/client"
 )
 
 const (
@@ -33,7 +33,7 @@ func loadNamedTemporaryKeys(run *benchmarkRun, count int, name func(int) string)
 		threadsDone.Add(1)
 		go func() {
 			defer threadsDone.Done()
-			connection := run.dialGologdb()
+			connection := run.dialDiskey()
 			defer connection.Close()
 			for {
 				mutex.Lock()

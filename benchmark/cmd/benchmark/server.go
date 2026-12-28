@@ -127,10 +127,10 @@ func finish(runner *workloadRunner, name string) {
 
 // inProcessStores holds the go-ycsb properties of each store that runs inside go-ycsb.
 var inProcessStores = map[string][]string{
-	"boltdb":       {"-p", "bolt.path=" + data + "/bolt.db"},
-	"badger":       {"-p", "badger.dir=" + data + "/badger", "-p", "badger.sync_writes=true"},
-	"gologdbstore": {"-p", "gologdbstore.dir=" + data + "/store"},
-	"pebble":       {"-p", "pebble.dir=" + data + "/pebble"},
+	"boltdb":      {"-p", "bolt.path=" + data + "/bolt.db"},
+	"badger":      {"-p", "badger.dir=" + data + "/badger", "-p", "badger.sync_writes=true"},
+	"diskeystore": {"-p", "diskeystore.dir=" + data + "/store"},
+	"pebble":      {"-p", "pebble.dir=" + data + "/pebble"},
 }
 
 // serverAction runs one named action on a server instance, which the control endpoint or prepareInstance asks for.
@@ -155,25 +155,25 @@ func serverAction(arguments []string) {
 			fail(err)
 		}
 	}
-	tls := []string{"-listen", "0.0.0.0:" + gologdbPort, "-certificate", bench + "/server.pem", "-key", bench + "/server.key"}
-	gologdb := []string{"-data-directory", data, "-admin-password-hash", bench + "/adminhash"}
+	tls := []string{"-listen", "0.0.0.0:" + diskeyPort, "-certificate", bench + "/server.pem", "-key", bench + "/server.key"}
+	diskey := []string{"-data-directory", data, "-admin-password-hash", bench + "/adminhash"}
 	switch action {
 	case "start":
 		requireArguments(arguments, 2)
 		store := arguments[1]
 		freshData()
 		switch store {
-		case "gologdb-tls":
-			launch(bench+"/bin/gologdb", slices.Concat(gologdb, tls)...)
-			awaitPort(gologdbPort)
-			if createCredential(os.Stderr, gologdbPort, authority...) != nil {
+		case "diskey-tls":
+			launch(bench+"/bin/diskey", slices.Concat(diskey, tls)...)
+			awaitPort(diskeyPort)
+			if createCredential(os.Stderr, diskeyPort, authority...) != nil {
 				os.Exit(1)
 			}
-		case "gologdb-sync":
+		case "diskey-sync":
 			requireArguments(arguments, 3)
 			// The primary answers no write before the replica is up to date, so the replica starts before the project's credential is set.
-			launch(bench+"/bin/gologdb", slices.Concat(gologdb, tls, []string{"-replication-password-hash", bench + "/replhash", "-replication-networks", "172.31.0.0/16", "-synchronous-replicas", "1"})...)
-			awaitPort(gologdbPort)
+			launch(bench+"/bin/diskey", slices.Concat(diskey, tls, []string{"-replication-password-hash", bench + "/replhash", "-replication-networks", "172.31.0.0/16", "-synchronous-replicas", "1"})...)
+			awaitPort(diskeyPort)
 			if err := os.WriteFile(bench+"/replica.ip", []byte(arguments[2]+"\n"), 0o644); err != nil {
 				fail(err)
 			}
@@ -182,7 +182,7 @@ func serverAction(arguments []string) {
 				fail("The replica did not start.")
 			}
 			os.Stdout.Write(body)
-			for attempt := 1; createCredential(io.Discard, gologdbPort, authority...) != nil; attempt++ {
+			for attempt := 1; createCredential(io.Discard, diskeyPort, authority...) != nil; attempt++ {
 				if attempt == 120 {
 					fail("The replica never became up to date.")
 				}
@@ -213,7 +213,7 @@ func serverAction(arguments []string) {
 		underscored := func(text string) string { return strings.ReplaceAll(text, " ", "_") }
 		valkey := reportedOutput(bench+"/bin/valkey-server", "--version")
 		etcd, _, _ := strings.Cut(reportedOutput(bench+"/bin/etcd", "--version"), "\n")
-		fmt.Printf("kernel=%s nproc=%d mem_kb=%s fs=%s %s %s %s gologdb=%s selinux=%s\n", readValue("/proc/sys/kernel/osrelease"), runtime.NumCPU(), memory,
+		fmt.Printf("kernel=%s nproc=%d mem_kb=%s fs=%s %s %s %s diskey=%s selinux=%s\n", readValue("/proc/sys/kernel/osrelease"), runtime.NumCPU(), memory,
 			strings.ReplaceAll(reportedOutput("findmnt", "-no", "FSTYPE,OPTIONS", "-T", storeVolume), " ", ":"), underscored(valkey[:min(len(valkey), 40)]), underscored(etcd),
 			underscored(reportedOutput(storeVolume+"/go/bin/go", "version")), reportedOutput("git", "-C", repositoryPath, "rev-parse", "--short", "HEAD"), reportedOutput("getenforce"))
 	case "start-replica":
@@ -228,8 +228,8 @@ func serverAction(arguments []string) {
 		if err := os.Chmod(bench+"/replpw", 0o600); err != nil {
 			fail(err)
 		}
-		launch(bench+"/bin/gologdb", slices.Concat(gologdb, []string{"-replica-of", primary + ":" + gologdbPort, "-replica-password-file", bench + "/replpw", "-replica-certificate-authority-file", bench + "/primary-ca.pem", "-replica-synchronous"}, tls)...)
-		awaitPort(gologdbPort)
+		launch(bench+"/bin/diskey", slices.Concat(diskey, []string{"-replica-of", primary + ":" + diskeyPort, "-replica-password-file", bench + "/replpw", "-replica-certificate-authority-file", bench + "/primary-ca.pem", "-replica-synchronous"}, tls)...)
+		awaitPort(diskeyPort)
 		fmt.Println("The replica started.")
 	case "netreset":
 		_ = exec.Command("nft", "reset", "counters", "table", "inet", "bench").Run()
@@ -329,7 +329,7 @@ func serverAction(arguments []string) {
 		for _, directory := range directories {
 			runner.say("I " + runner.tag + " The synchronous in-process run is on " + directory + ", which is " + strings.ReplaceAll(reportedOutput("findmnt", "-no", "FSTYPE,SOURCE", "-T", directory), " ", ":") + ".")
 			test := exec.Command("go", "test", "-timeout", "60m", "-run", "TestMeasureSynchronousWrites", "-v", ".")
-			test.Dir, test.Env = repositoryPath, append(os.Environ(), "GOLOGDB_MEASURE=1", "TMPDIR="+directory)
+			test.Dir, test.Env = repositoryPath, append(os.Environ(), "DISKEY_MEASURE=1", "TMPDIR="+directory)
 			runner.sayOutput(test, "Y "+runner.tag+" "+directory+" ", "RESULT", true)
 		}
 		runner.say("I " + runner.tag + " The synchronous in-process run is done.")
@@ -348,7 +348,7 @@ func serverAction(arguments []string) {
 		if err := run("cp", bench+"/memory-endpoint.go.txt", source+"/memory_endpoint.go"); err != nil {
 			fail(err)
 		}
-		build := command("go", "build", "-o", directory+"/gologdb", ".")
+		build := command("go", "build", "-o", directory+"/diskey", ".")
 		build.Dir = source
 		if err := build.Run(); err != nil {
 			fmt.Fprintln(os.Stderr, err)

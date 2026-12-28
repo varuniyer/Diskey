@@ -8,8 +8,8 @@ import (
 )
 
 // TestPowerCutLazyFS writes through a LazyFS mount and has LazyFS drop the data that only its cache
-// holds. It runs only when GOLOGDB_LAZYFS_DIRECTORY names a directory inside a LazyFS mount and
-// GOLOGDB_LAZYFS_FIFO names that mount's command pipe.
+// holds. It runs only when DISKEY_LAZYFS_DIRECTORY names a directory inside a LazyFS mount and
+// DISKEY_LAZYFS_FIFO names that mount's command pipe.
 func TestPowerCutLazyFS(t *testing.T) {
 	lazyFS(t, func(directory string, cut, restore func() error) {
 		powerRounds(t, directory, *powerRoundCount, cut, restore)
@@ -32,9 +32,9 @@ func TestSynchronousPowerCutLazyFS(t *testing.T) {
 
 // lazyFS checks the mount and runs rounds on a directory of it.
 func lazyFS(t *testing.T, rounds func(directory string, cut, restore func() error)) {
-	directory, pipe := os.Getenv("GOLOGDB_LAZYFS_DIRECTORY"), os.Getenv("GOLOGDB_LAZYFS_FIFO")
+	directory, pipe := os.Getenv("DISKEY_LAZYFS_DIRECTORY"), os.Getenv("DISKEY_LAZYFS_FIFO")
 	if directory == "" || pipe == "" {
-		t.Skip("this test needs GOLOGDB_LAZYFS_DIRECTORY inside a LazyFS mount and GOLOGDB_LAZYFS_FIFO, that mount's command pipe")
+		t.Skip("this test needs DISKEY_LAZYFS_DIRECTORY inside a LazyFS mount and DISKEY_LAZYFS_FIFO, that mount's command pipe")
 	}
 	// A control leaves its store damaged on the mount that the runs share, so each starts from an empty directory.
 	for _, left := range []string{directory, backupsOf(directory)} {

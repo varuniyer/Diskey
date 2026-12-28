@@ -1,4 +1,4 @@
-// create-project-credential sets one project's credential through gologdb's administrative credential.
+// create-project-credential sets one project's credential through diskey's administrative credential.
 package main
 
 import (
@@ -7,7 +7,7 @@ import (
 	"log"
 	"os"
 
-	"GoLogDB/client"
+	"github.com/varuniyer/diskey/client"
 )
 
 func main() {

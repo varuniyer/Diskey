@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 // These are the server's limits. A frame's length counts its body.

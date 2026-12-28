@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"GoLogDB/client"
+	"github.com/varuniyer/diskey/client"
 )
 
 var value = make([]byte, 100)
@@ -70,7 +70,7 @@ func putFor(dial func() (*client.Client, error), connections int, stop time.Time
 }
 
 func main() {
-	address := flag.String("address", "127.0.0.1:7001", "This sets the address of the gologdb server.")
+	address := flag.String("address", "127.0.0.1:7001", "This sets the address of the diskey server.")
 	certificateAuthorityFile := flag.String("certificate-authority-file", "", "This names the PEM file of the certificate authority that signed the server's certificate.")
 	passwordFile := flag.String("password-file", "", "This names the file that holds the password of the project ycsb.")
 	counts := flag.String("connections", "1,64,256", "This lists the connection counts of the runs.")

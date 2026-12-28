@@ -45,10 +45,10 @@ func verified(url, path, sum string) error {
 	return file.Close()
 }
 
-// hashAtTerminal writes what "gologdb hash" prints for password to path. The command reads the password from a
+// hashAtTerminal writes what "diskey hash" prints for password to path. The command reads the password from a
 // terminal alone, which script supplies.
 func hashAtTerminal(password, path string) error {
-	process := exec.Command("script", "-qec", bench+"/bin/gologdb hash > "+path, "/dev/null")
+	process := exec.Command("script", "-qec", bench+"/bin/diskey hash > "+path, "/dev/null")
 	process.Stdin, process.Stderr = strings.NewReader(password+"\n"), os.Stderr
 	return named(process, process.Run())
 }
@@ -164,11 +164,11 @@ func prepareInstance(arguments []string) {
 	must("git", "-C", "src-ycsb", "checkout", "-q", "f030f9942393a8febbf4365c2d582711723159f5")
 	must("git", "-C", "src-ycsb", "apply", repositoryPath+"/benchmark/go-ycsb.patch")
 	must("cp", "-r", "src-ycsb/workloads", workloads)
-	runIn("src-ycsb", "go", "mod", "edit", "-require=GoLogDB/benchmark@v0.0.0", "-replace=GoLogDB/benchmark="+repositoryPath+"/benchmark", "-require=GoLogDB@v0.0.0", "-replace=GoLogDB="+repositoryPath)
+	runIn("src-ycsb", "go", "mod", "edit", "-require=github.com/varuniyer/diskey/benchmark@v0.0.0", "-replace=github.com/varuniyer/diskey/benchmark="+repositoryPath+"/benchmark", "-require=github.com/varuniyer/diskey@v0.0.0", "-replace=github.com/varuniyer/diskey="+repositoryPath)
 	runIn("src-ycsb", "go", "build", "-o", bench+"/bin/", "./cmd/go-ycsb")
 	runIn(repositoryPath+"/benchmark", "go", "build", "-o", bench+"/bin/", "./cmd/benchmark", "./cmd/server-control-endpoint", "./cmd/operation-benchmark", "./cmd/create-project-credential", "./cmd/synchronous-writes")
 	if role == "server" {
-		runIn(repositoryPath, "go", "build", "-o", bench+"/bin/gologdb", ".")
+		runIn(repositoryPath, "go", "build", "-o", bench+"/bin/diskey", ".")
 		const etcdVersion = "v3.7.5"
 		const etcdRelease = "etcd-" + etcdVersion + "-linux-arm64"
 		check(verified("https://github.com/etcd-io/etcd/releases/download/"+etcdVersion+"/"+etcdRelease+".tar.gz", "etcd.tgz", "f213bf7cad661ff125d07dae8f9453425861a214e27946eab7d71babba20b9db"))
@@ -203,7 +203,7 @@ func prepareInstance(arguments []string) {
 		write(bench+"/pub/replpw", password())
 		check(hashAtTerminal(readValue(bench+"/adminpw"), bench+"/adminhash"))
 		check(hashAtTerminal(readValue(bench+"/pub/replpw"), bench+"/replhash"))
-		ports := gologdbPort + ", " + valkeyPort + ", " + etcdPort
+		ports := diskeyPort + ", " + valkeyPort + ", " + etcdPort
 		must("nft", "add", "table", "inet", "bench")
 		must("nft", "add chain inet bench in { type filter hook input priority 0; }")
 		must("nft", "add chain inet bench out { type filter hook output priority 0; }")

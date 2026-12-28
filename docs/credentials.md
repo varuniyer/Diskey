@@ -10,13 +10,13 @@ A project's name is 1 to 64 of the characters `a` to `z`, `0` to `9`, `.`, `_`, 
 
 ## The Administrative Credential
 
-The administrative credential sets, deletes, and lists the projects' credentials, deletes a project's keys, and sets the compression dictionary while the server runs (see [Protocol](protocol.md)), and those five requests are all that it may send, so every project's keys stay out of its reach. Its password hash comes from a file that `-admin-password-hash` names, which holds the line that `gologdb hash` printed:
+The administrative credential sets, deletes, and lists the projects' credentials, deletes a project's keys, and sets the compression dictionary while the server runs (see [Protocol](protocol.md)), and those five requests are all that it may send, so every project's keys stay out of its reach. Its password hash comes from a file that `-admin-password-hash` names, which holds the line that `diskey hash` printed:
 
 ```
-gologdb hash > admin-password-hash
+diskey hash > admin-password-hash
 ```
 
-`gologdb hash` prompts on standard error, turns the terminal's echo off, reads the password from standard input up to the end of the first line, and gives the terminal its settings back, also when a signal ends it. At Ctrl-Z it gives the settings back before it stops, and when the shell continues it, it turns the echo off and prompts again. It stops with an error when standard input is another type of file than a terminal, so the password stays out of every command line, file, and pipe. The server admits the administrative credential only from the networks that `-admin-networks` lists, which are the loopback networks by default (see [Inherited Sockets](server.md#inherited-sockets)). From another address, the name `admin` fails as an unknown name does.
+`diskey hash` prompts on standard error, turns the terminal's echo off, reads the password from standard input up to the end of the first line, and gives the terminal its settings back, also when a signal ends it. At Ctrl-Z it gives the settings back before it stops, and when the shell continues it, it turns the echo off and prompts again. It stops with an error when standard input is another type of file than a terminal, so the password stays out of every command line, file, and pipe. The server admits the administrative credential only from the networks that `-admin-networks` lists, which are the loopback networks by default (see [Inherited Sockets](server.md#inherited-sockets)). From another address, the name `admin` fails as an unknown name does.
 
 ## The Replication Credential
 

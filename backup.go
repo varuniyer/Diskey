@@ -6,7 +6,7 @@ import (
 	"log"
 	"os"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 func backupCommand(arguments []string) {
@@ -27,7 +27,7 @@ func backupCommand(arguments []string) {
 
 func verifyCommand(arguments []string) {
 	if len(arguments) != 1 {
-		fmt.Fprintln(os.Stderr, "Usage: gologdb verify DIRECTORY")
+		fmt.Fprintln(os.Stderr, "Usage: diskey verify DIRECTORY")
 		os.Exit(2)
 	}
 	summary, err := store.Verify(arguments[0])

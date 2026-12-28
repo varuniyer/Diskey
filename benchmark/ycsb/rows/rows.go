@@ -1,4 +1,4 @@
-// Package rows holds the key layout that the gologdb bindings share.
+// Package rows holds the key layout that the diskey bindings share.
 package rows
 
 import (

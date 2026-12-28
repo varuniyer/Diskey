@@ -1,10 +1,10 @@
-# GoLogDB
+# Diskey
 
 <p><img src="docs/logo.svg" alt="The logo shows the Go gopher standing behind three upright logs." height="220"></p>
 
 <sub>[Renée French](https://reneefrench.blogspot.com/) designed the Go gopher, and [Takuya Ueda](https://github.com/golang-samples/gopher-vector) vectorized it ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)). I added the logs.</sub>
 
-GoLogDB is a key-value store written in Go. It keeps its keys and values in a B+tree on disk behind a write-ahead log, and its code imports Go's standard library alone. A server puts the store on a network for several projects, each with a credential that reaches only its own keys, and a Go client and a Python client speak to it. Beyond get, put, and delete, it offers range scan and range delete, scans without values, counts of keys and counts grouped by a delimiter or a length, multi-key writes that apply together, put and delete that return the previous value, add in the batch, conditions on a key's version, its value, or a range, put with a time to live, a request for the last sequence number, and reads from a held snapshot. It can serve Prometheus metrics.
+Diskey is a key-value store written in Go. It keeps its keys and values in a B+tree on disk behind a write-ahead log, and its code imports Go's standard library alone. A server puts the store on a network for several projects, each with a credential that reaches only its own keys, and a Go client and a Python client speak to it. Beyond get, put, and delete, it offers range scan and range delete, scans without values, counts of keys and counts grouped by a delimiter or a length, multi-key writes that apply together, put and delete that return the previous value, add in the batch, conditions on a key's version, its value, or a range, put with a time to live, a request for the last sequence number, and reads from a held snapshot. It can serve Prometheus metrics.
 
 The server compresses values of 256 bytes or more with deflate by default. A client's read set commits a transaction's writes only while every read still holds. A primary can hold each write's reply until a chosen number of replicas hold the write. The tests check that an acknowledged commit survives a power cut, on a model of the disk and on ext4 and XFS. Its memory holds a node cache and the changes since the last checkpoint.
 
@@ -12,29 +12,29 @@ The server compresses values of 256 bytes or more with deflate by default. A cli
 
 You need Go, Python, and a checkout of this repository. The steps run the server on a loopback address over plain TCP (see [Server](docs/server.md) for TLS).
 
-1. Build the server and hash an administrative password, which `gologdb hash` reads from your terminal with the echo off (see [Credentials](docs/credentials.md)):
+1. Build the server and hash an administrative password, which `diskey hash` reads from your terminal with the echo off (see [Credentials](docs/credentials.md)):
    ```
-   go build -o gologdb
-   ./gologdb hash > admin-password-hash
+   go build -o diskey
+   ./diskey hash > admin-password-hash
    ```
 2. Start the server on a new directory. Its first log line names `127.0.0.1:7001`:
    ```
    mkdir data
-   ./gologdb -data-directory data -admin-password-hash admin-password-hash
+   ./diskey -data-directory data -admin-password-hash admin-password-hash
    ```
-3. Install the Python client from the checkout. `pip install "git+https://github.com/varuniyer/GoLogDB@<commit>#subdirectory=clients/python"` installs it from a commit without a checkout:
+3. Install the Python client from the checkout. `pip install "git+https://github.com/varuniyer/diskey@<commit>#subdirectory=clients/python"` installs it from a commit without a checkout:
    ```
    pip install ./clients/python
    ```
 4. In Python, create a project's credential as `admin`, then write and read a key as the project (see [Protocol](docs/protocol.md) for every operation):
    ```python
    import getpass
-   import gologdb
+   import diskey
 
-   with gologdb.Client("127.0.0.1", 7001, "admin", getpass.getpass("Administrative password: ")) as admin:
+   with diskey.Client("127.0.0.1", 7001, "admin", getpass.getpass("Administrative password: ")) as admin:
        admin.set_credential("example", getpass.getpass("New password of example: "))
 
-   with gologdb.Client("127.0.0.1", 7001, "example", getpass.getpass("Password of example: ")) as client:
+   with diskey.Client("127.0.0.1", 7001, "example", getpass.getpass("Password of example: ")) as client:
        version = client.put(b"greeting", b"hello")
        print(client.get(b"greeting"), version)
    ```
@@ -53,7 +53,7 @@ You need Go, Python, and a checkout of this repository. The steps run the server
    	"fmt"
    	"log"
 
-   	"GoLogDB/store"
+   	"github.com/varuniyer/diskey/store"
    )
 
    func main() {
@@ -82,11 +82,11 @@ You need Go, Python, and a checkout of this repository. The steps run the server
 
 ## Comparison
 
-The table compares GoLogDB with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Amazon DynamoDB (API version 2012-08-10), and Valkey 9.2.2. The page [Comparison](docs/comparison.md) holds the definition of each row, the source of each cell, and each server's language and way of running.
+The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Amazon DynamoDB (API version 2012-08-10), and Valkey 9.2.2. The page [Comparison](docs/comparison.md) holds the definition of each row, the source of each cell, and each server's language and way of running.
 
 ### Reads
 
-| Row | GoLogDB | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
+| Row | Diskey | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
 | --- | --- | --- | --- | --- | --- | --- |
 | Version with a read | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ |
 | Read of several keys | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
@@ -95,7 +95,7 @@ The table compares GoLogDB with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Am
 
 ### Scans
 
-| Row | GoLogDB | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
+| Row | Diskey | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
 | --- | --- | --- | --- | --- | --- | --- |
 | Range scan | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
 | Scan without values | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
@@ -106,7 +106,7 @@ The table compares GoLogDB with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Am
 
 ### Counts
 
-| Row | GoLogDB | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
+| Row | Diskey | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
 | --- | --- | --- | --- | --- | --- | --- |
 | Count of keys | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ |
 | Count grouped by a delimiter | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
@@ -114,7 +114,7 @@ The table compares GoLogDB with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Am
 
 ### Writes
 
-| Row | GoLogDB | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
+| Row | Diskey | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
 | --- | --- | --- | --- | --- | --- | --- |
 | Multi-key writes apply together | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Condition on a key's version | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
@@ -128,14 +128,14 @@ The table compares GoLogDB with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Am
 
 ### Leases
 
-| Row | GoLogDB | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
+| Row | Diskey | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
 | --- | --- | --- | --- | --- | --- | --- |
 | Put with a time to live | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Expiry instant in the reply | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 
 ### Servers
 
-| Row | GoLogDB | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
+| Row | Diskey | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
 | --- | --- | --- | --- | --- | --- | --- |
 | A copy that follows writes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A write waits for the copy | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -143,19 +143,19 @@ The table compares GoLogDB with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Am
 | Data larger than memory | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ |
 | Prometheus metrics | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ |
 
-Among etcd, FoundationDB, TiKV, Amazon DynamoDB, and Valkey at the versions listed, only GoLogDB has ✅ in the rows for unchanged value left out, count grouped by a delimiter, count grouped by a length, and expiry instant in the reply.
+Among etcd, FoundationDB, TiKV, Amazon DynamoDB, and Valkey at the versions listed, only Diskey has ✅ in the rows for unchanged value left out, count grouped by a delimiter, count grouped by a length, and expiry instant in the reply.
 
 ## Benchmark
 
-go-ycsb ran workloads A to F with 64 threads over 500,000 records of 1 KB against GoLogDB, etcd 3.7.5, and Valkey 9.2.2 with `appendfsync always`. Each server ran over TLS on one processor with 3.9 GB of memory and synced every acknowledged write, and go-ycsb ran on three other processors of the same instance over loopback. Each rate is the mean ± sample standard deviation across five instances, in operations per second, of each instance's mean over five 30-second runs.
+go-ycsb ran workloads A to F with 64 threads over 500,000 records of 1 KB against Diskey, etcd 3.7.5, and Valkey 9.2.2 with `appendfsync always`. Each server ran over TLS on one processor with 3.9 GB of memory and synced every acknowledged write, and go-ycsb ran on three other processors of the same instance over loopback. Each rate is the mean ± sample standard deviation across five instances, in operations per second, of each instance's mean over five 30-second runs.
 
 | Store | A | B | C | D | F |
 | --- | --- | --- | --- | --- | --- |
-| GoLogDB | 13,341 ± 212 | 32,446 ± 1,462 | 118,645 ± 2,125 | 63,689 ± 3,319 | 18,769 ± 378 |
+| Diskey | 13,341 ± 212 | 32,446 ± 1,462 | 118,645 ± 2,125 | 63,689 ± 3,319 | 18,769 ± 378 |
 | etcd | 3,515 ± 157 | 7,075 ± 145 | 13,145 ± 215 | 7,198 ± 109 | 4,454 ± 118 |
 | Valkey | 12,532 ± 129 | 17,066 ± 38 | 154,161 ± 2,006 | 16,910 ± 113 | 13,314 ± 108 |
 
-Workload E, the scan workload, reached 4,518 ± 71 for GoLogDB and 46 ± 3 for etcd, and go-ycsb's Redis binding returns an error for scans. At 64 threads GoLogDB's rate was the highest of the three on workloads A, B, D, and F, and Valkey's was the highest on workload C. At one thread GoLogDB's rate was the lowest of the three on workloads A, B, D, and F, and the highest on workload C. The benchmark page holds the 1-thread and 64-thread runs, the in-process stores, the four-processor runs, the synchronous writes across two instances, and the bytes that each extended operation saves (see [Benchmarks](docs/benchmarks.md)).
+Workload E, the scan workload, reached 4,518 ± 71 for Diskey and 46 ± 3 for etcd, and go-ycsb's Redis binding returns an error for scans. At 64 threads Diskey's rate was the highest of the three on workloads A, B, D, and F, and Valkey's was the highest on workload C. At one thread Diskey's rate was the lowest of the three on workloads A, B, D, and F, and the highest on workload C. The benchmark page holds the 1-thread and 64-thread runs, the in-process stores, the four-processor runs, the synchronous writes across two instances, and the bytes that each extended operation saves (see [Benchmarks](docs/benchmarks.md)).
 
 ## Documentation
 

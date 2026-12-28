@@ -1,4 +1,4 @@
-"""Runs gologdb.Client for the Go tests. Each line of standard input is a Request in JSON, and each line of standard
+"""Runs diskey.Client for the Go tests. Each line of standard input is a Request in JSON, and each line of standard
 output is a Reply."""
 
 import base64
@@ -8,7 +8,7 @@ import sys
 from collections.abc import Iterator
 from typing import Annotated, ClassVar, Literal
 
-import gologdb
+import diskey
 from pydantic import BaseModel, ConfigDict, PlainSerializer
 
 
@@ -106,11 +106,11 @@ class _Abort(Exception):
     """The Go function of a read set run failed with an error that the run passes on."""
 
 
-def _entry(entry: gologdb.Entry | None) -> _Entry | None:
+def _entry(entry: diskey.Entry | None) -> _Entry | None:
     return None if entry is None else _Entry(key=entry.key, value=entry.value, version=entry.version)
 
 
-def _found(entry: gologdb.Entry | None) -> _Reply:
+def _found(entry: diskey.Entry | None) -> _Reply:
     return _Reply(found=entry is not None, entries=[_entry(entry)])
 
 
@@ -120,13 +120,13 @@ def _groups(groups: list[tuple[bytes, int]]) -> _Reply:
 
 def _failure(raised: Exception) -> _Reply:
     match raised:
-        case gologdb.UnconfirmedWrite():
+        case diskey.UnconfirmedWrite():
             return _Reply(error="unconfirmed", message=str(raised), status=raised.status, sequence=raised.sequence)
-        case gologdb.TooFewReplicas():
+        case diskey.TooFewReplicas():
             return _Reply(error="too_few_replicas", message=str(raised), status=raised.status)
-        case gologdb.ServerError():
+        case diskey.ServerError():
             return _Reply(error="server", message=str(raised), status=raised.status)
-        case gologdb.ReadSetChanged():
+        case diskey.ReadSetChanged():
             return _Reply(error="read_set_changed", message=str(raised))
         case ssl.SSLCertVerificationError():
             return _Reply(error="certificate", message=str(raised))
@@ -154,12 +154,12 @@ def _send(reply: _Reply) -> None:
 class _Runner:
     """One connection with its read set and its open scans."""
 
-    client: gologdb.Client
-    read_set: gologdb.ReadSetTransaction
-    scans: list[Iterator[gologdb.Entry]]
+    client: diskey.Client
+    read_set: diskey.ReadSetTransaction
+    scans: list[Iterator[diskey.Entry]]
 
     def __init__(self, request: _Request) -> None:
-        self.client = gologdb.Client(
+        self.client = diskey.Client(
             request.host, request.port, request.name, request.password, request.certificate_authority_file
         )
         self.read_set, self.scans = self.client.read_set_transaction(), []
@@ -245,26 +245,26 @@ class _Runner:
             case "delete_range":
                 return _Reply(count=client.delete_range(request.key, request.end, request.limit))
             case "transaction":
-                conditions: list[gologdb.AtVersion | gologdb.Absent | gologdb.AtValue | gologdb.RangeCondition] = []
+                conditions: list[diskey.AtVersion | diskey.Absent | diskey.AtValue | diskey.RangeCondition] = []
                 for condition in request.conditions:
                     match condition.kind:
                         case "version":
-                            conditions.append(gologdb.AtVersion(condition.key, condition.version))
+                            conditions.append(diskey.AtVersion(condition.key, condition.version))
                         case "absent":
-                            conditions.append(gologdb.Absent(condition.key))
+                            conditions.append(diskey.Absent(condition.key))
                         case "value":
-                            conditions.append(gologdb.AtValue(condition.key, condition.value))
+                            conditions.append(diskey.AtValue(condition.key, condition.value))
                         case "range":
-                            conditions.append(gologdb.RangeCondition(condition.key, condition.end, condition.sequence))
-                effects: list[gologdb.Put | gologdb.Delete | gologdb.Add] = []
+                            conditions.append(diskey.RangeCondition(condition.key, condition.end, condition.sequence))
+                effects: list[diskey.Put | diskey.Delete | diskey.Add] = []
                 for effect in request.effects:
                     match effect.kind:
                         case "put":
-                            effects.append(gologdb.Put(effect.key, effect.value))
+                            effects.append(diskey.Put(effect.key, effect.value))
                         case "delete":
-                            effects.append(gologdb.Delete(effect.key))
+                            effects.append(diskey.Delete(effect.key))
                         case "add":
-                            effects.append(gologdb.Add(effect.key, effect.amount))
+                            effects.append(diskey.Add(effect.key, effect.amount))
                 applied = client.transaction(conditions, effects)
                 if applied is None:
                     return _Reply()
@@ -294,7 +294,7 @@ class _Runner:
             reply = _failure(raised)
         _send(reply)
 
-    def attempt(self, read_set: gologdb.ReadSetTransaction) -> None:
+    def attempt(self, read_set: diskey.ReadSetTransaction) -> None:
         """Serves the requests of one call of the Go function, which ends with a return or an abort."""
         self.read_set = read_set
         _send(_Reply(attempt=True))
@@ -304,7 +304,7 @@ class _Runner:
                 case "return":
                     return
                 case "abort" if request.cause == "read_set_changed":
-                    raise gologdb.ReadSetChanged(request.message)
+                    raise diskey.ReadSetChanged(request.message)
                 case "abort":
                     raise _Abort(request.message)
                 case _:

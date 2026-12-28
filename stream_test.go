@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 const replicationPassword = "the replication password"

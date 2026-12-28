@@ -1,4 +1,4 @@
-// Package testserver starts the server binary that GOLOGDB_BINARY names for the benchmark's tests.
+// Package testserver starts the server binary that DISKEY_BINARY names for the benchmark's tests.
 package testserver
 
 import (
@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"GoLogDB/client"
+	"github.com/varuniyer/diskey/client"
 )
 
 // AdminPassword is the administrative password of the server that Start runs.
@@ -27,7 +27,7 @@ const AdminPassword = "the administrative password"
 // ProjectPassword is the password of the project "ycsb" that Start creates.
 const ProjectPassword = "the project's password"
 
-// Start runs the server binary that GOLOGDB_BINARY names on a new directory, sets the credential of
+// Start runs the server binary that DISKEY_BINARY names on a new directory, sets the credential of
 // the project "ycsb" through the administrative credential, and returns the server's address.
 func Start(t *testing.T) string {
 	t.Helper()
@@ -43,15 +43,15 @@ func StartTLS(t *testing.T) (address, certificateFile string) {
 
 func start(t *testing.T, useTLS bool) (string, string) {
 	t.Helper()
-	binary := os.Getenv("GOLOGDB_BINARY")
+	binary := os.Getenv("DISKEY_BINARY")
 	if binary == "" {
-		t.Skip("GOLOGDB_BINARY names no server binary")
+		t.Skip("DISKEY_BINARY names no server binary")
 	}
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "data"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// "gologdb hash" reads the password from a terminal alone, which script supplies.
+	// "diskey hash" reads the password from a terminal alone, which script supplies.
 	hash := exec.Command("script", "-qec", binary+" hash > "+filepath.Join(dir, "hash"), "/dev/null")
 	hash.Stdin = strings.NewReader(AdminPassword + "\n")
 	if out, err := hash.CombinedOutput(); err != nil {

@@ -1,6 +1,6 @@
 # Python Client
 
-`clients/python/gologdb.py` is one module on Python's standard library. A `Client` is one connection that logs in with one credential, and its methods map to the operations of [Protocol](protocol.md): `get`, `version`, `get_if_version_differs`, `multi_get`, `scan`, `scan_range`, `count`, `count_by_delimiter`, `count_by_length`, `put`, `put_many`, `delete`, `put_returning_previous`, `delete_returning_previous`, `delete_range`, `transaction`, `lease`, `sequence`, and the administrative calls. A reply whose status is another one than OK or Refused raises `ServerError` with the status.
+`clients/python/diskey.py` is one module on Python's standard library. A `Client` is one connection that logs in with one credential, and its methods map to the operations of [Protocol](protocol.md): `get`, `version`, `get_if_version_differs`, `multi_get`, `scan`, `scan_range`, `count`, `count_by_delimiter`, `count_by_length`, `put`, `put_many`, `delete`, `put_returning_previous`, `delete_returning_previous`, `delete_range`, `transaction`, `lease`, `sequence`, and the administrative calls. A reply whose status is another one than OK or Refused raises `ServerError` with the status.
 
 ## Transaction Conditions
 
@@ -19,7 +19,7 @@
 A read set is a transaction whose conditions the client builds from the reads that the caller makes. `Client.read_set_transaction()` returns the read set as a context manager. Its `get`, `version`, `multi_get`, `scan`, `scan_range`, `count`, `count_by_delimiter`, and `count_by_length` read as the client's methods of the same names do and record what they read. Its `put`, `delete`, and `add` hold back writes. The exit sends one transaction request, which applies the writes only while every recorded read still holds, and raises `ReadSetChanged` when the server refuses it.
 
 ```python
-def move(read_set: gologdb.ReadSetTransaction) -> None:
+def move(read_set: diskey.ReadSetTransaction) -> None:
     balances = {entry.key: int(entry.value or b"0") for entry in read_set.scan(b"account/")}
     read_set.put(b"account/a", b"%d" % (balances[b"account/a"] - 1))
     read_set.put(b"account/b", b"%d" % (balances[b"account/b"] + 1))
@@ -48,4 +48,4 @@ A primary that waits for replicas answers a write with status 10 or 11 (see [Pro
 
 ## Tests
 
-The Go tests of the clients run each scenario against this client and against the [Go client](go-client.md) (see [Repository Layout](layout.md)). `GOLOGDB_PYTHON` names an interpreter that has pydantic, and the Python halves of the tests skip while it is empty. [`check/`](../check/main.go) sets it.
+The Go tests of the clients run each scenario against this client and against the [Go client](go-client.md) (see [Repository Layout](layout.md)). `DISKEY_PYTHON` names an interpreter that has pydantic, and the Python halves of the tests skip while it is empty. [`check/`](../check/main.go) sets it.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 func TestPromoteRefusalsFollowTheStateTheSequencesAndTheCount(t *testing.T) {

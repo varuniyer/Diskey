@@ -15,8 +15,8 @@ A backup holds every commit that the store acknowledged before `Backup` read the
 ## Commands
 
 ```
-gologdb backup -data-directory /var/lib/gologdb -to /srv/backups/2026-12-21
-gologdb verify /srv/backups/2026-12-21
+diskey backup -data-directory /var/lib/diskey -to /srv/backups/2026-12-21
+diskey verify /srv/backups/2026-12-21
 ```
 
 `backup` takes the store's directory in `-data-directory` and an existing empty directory in `-to`. It runs beside a server that has the store open and beside a stopped server, and it reads the file system alone, so it needs the user that owns the store's files (their mode is 0600) or root. On success it prints one line to standard output, and `verify` prints the same line for a backup directory, so an operator compares the two after a transfer:

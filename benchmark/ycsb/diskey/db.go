@@ -1,5 +1,5 @@
-// Package gologdb is a go-ycsb binding for gologdb's protocol version 1.
-package gologdb
+// Package diskey is a go-ycsb binding for diskey's protocol version 1.
+package diskey
 
 import (
 	"context"
@@ -11,8 +11,8 @@ import (
 	"github.com/pingcap/go-ycsb/pkg/util"
 	"github.com/pingcap/go-ycsb/pkg/ycsb"
 
-	"GoLogDB/benchmark/ycsb/rows"
-	"GoLogDB/client"
+	"github.com/varuniyer/diskey/benchmark/ycsb/rows"
+	"github.com/varuniyer/diskey/client"
 )
 
 type database struct {
@@ -27,15 +27,15 @@ type creator struct{}
 type connectionKey struct{}
 
 func (creator) Create(workloadProperties *properties.Properties) (ycsb.DB, error) {
-	created := &database{address: workloadProperties.GetString("gologdb.address", "127.0.0.1:7001"), name: workloadProperties.GetString("gologdb.name", "ycsb"),
+	created := &database{address: workloadProperties.GetString("diskey.address", "127.0.0.1:7001"), name: workloadProperties.GetString("diskey.name", "ycsb"),
 		fieldCount: int(workloadProperties.GetInt64(prop.FieldCount, prop.FieldCountDefault)), rowCodec: util.NewRowCodec(workloadProperties)}
-	if certificateAuthorityFile := workloadProperties.GetString("gologdb.certificate_authority_file", ""); certificateAuthorityFile != "" {
+	if certificateAuthorityFile := workloadProperties.GetString("diskey.certificate_authority_file", ""); certificateAuthorityFile != "" {
 		var err error
 		if created.tls, err = client.TLSConfiguration(certificateAuthorityFile); err != nil {
 			return nil, err
 		}
 	}
-	if file := workloadProperties.GetString("gologdb.password_file", ""); file != "" {
+	if file := workloadProperties.GetString("diskey.password_file", ""); file != "" {
 		password, err := os.ReadFile(file)
 		if err != nil {
 			return nil, err
@@ -121,5 +121,5 @@ func (database *database) Delete(ctx context.Context, table string, key string) 
 }
 
 func init() {
-	ycsb.RegisterDBCreator("gologdb", creator{})
+	ycsb.RegisterDBCreator("diskey", creator{})
 }

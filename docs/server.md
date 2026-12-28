@@ -1,9 +1,9 @@
 # Server
 
-`gologdb` serves one store's directory, which exists before the server starts:
+`diskey` serves one store's directory, which exists before the server starts:
 
 ```
-gologdb -data-directory /var/lib/gologdb -admin-password-hash admin-password-hash -certificate certificate.pem -key key.pem -listen 192.0.2.1:7001
+diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash -certificate certificate.pem -key key.pem -listen 192.0.2.1:7001
 ```
 
 | Flag | Meaning |
@@ -42,12 +42,12 @@ With `-metrics-listen` the server answers `GET /metrics` over plain HTTP in Prom
 
 | Metric | Value |
 | --- | --- |
-| `gologdb_requests_total{operation}` | This counts request frames by operation (see [Protocol](protocol.md)). |
-| `gologdb_replies_total{status}` | This counts replies by status, those to first frames included. |
-| `gologdb_commits_total` and `gologdb_commit_failures_total` | These count the groups of writes that committed and the groups whose commit failed. |
-| `gologdb_sequence` | This is the sequence number of the last commit. |
-| `gologdb_connections` and `gologdb_snapshots` | These count the open client connections and the snapshots that they hold. |
-| `gologdb_replicas_required` and `gologdb_replicas_up_to_date` | A primary with `-synchronous-replicas` reports how many replicas a write waits for and how many are up to date. |
+| `diskey_requests_total{operation}` | This counts request frames by operation (see [Protocol](protocol.md)). |
+| `diskey_replies_total{status}` | This counts replies by status, those to first frames included. |
+| `diskey_commits_total` and `diskey_commit_failures_total` | These count the groups of writes that committed and the groups whose commit failed. |
+| `diskey_sequence` | This is the sequence number of the last commit. |
+| `diskey_connections` and `diskey_snapshots` | These count the open client connections and the snapshots that they hold. |
+| `diskey_replicas_required` and `diskey_replicas_up_to_date` | A primary with `-synchronous-replicas` reports how many replicas a write waits for and how many are up to date. |
 | `go_memstats_heap_alloc_bytes` and `go_goroutines` | These report the bytes of allocated heap objects and the number of goroutines. |
 
 ## Compression
@@ -64,5 +64,5 @@ After each commit the goroutine starts a checkpoint beside later commits when on
 
 ## Commands
 
-`gologdb backup -data-directory DIRECTORY -to DIRECTORY` writes a backup of a store's directory into an empty directory, and `gologdb verify DIRECTORY` checks a backup (see [Backup](backup.md)). `gologdb hash` prints a password hash (see [Credentials](credentials.md)), and `gologdb promote -data-directory DIRECTORY` makes a stopped replica's directory a primary's (see [Replication](replication.md)).
+`diskey backup -data-directory DIRECTORY -to DIRECTORY` writes a backup of a store's directory into an empty directory, and `diskey verify DIRECTORY` checks a backup (see [Backup](backup.md)). `diskey hash` prints a password hash (see [Credentials](credentials.md)), and `diskey promote -data-directory DIRECTORY` makes a stopped replica's directory a primary's (see [Replication](replication.md)).
 

@@ -1,4 +1,4 @@
-module GoLogDB
+module github.com/varuniyer/diskey
 
 go 1.27
 

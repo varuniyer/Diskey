@@ -113,4 +113,4 @@ When the root's segment and every later one are absent, `Open` removes the earli
 
 A replay that passes `-checkpoint-bytes` of changes writes a checkpoint between two segments, so the changes stay bounded. For an interrupted commit `Open` truncates the segment to the end of the last whole record, syncs it, appends a marker when the last record lacks one, syncs it again, and syncs the directory. A whole record without its marker is a commit that a power cut interrupted between its two syncs. `Open` keeps it.
 
-`Open` reads the roots, the meta data, and the nodes that its dictionary checks and checkpoints need, so damage elsewhere in the tree shows when a read reaches it and when `gologdb verify` reads the whole tree.
+`Open` reads the roots, the meta data, and the nodes that its dictionary checks and checkpoints need, so damage elsewhere in the tree shows when a read reaches it and when `diskey verify` reads the whole tree.

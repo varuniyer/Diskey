@@ -15,8 +15,8 @@ import (
 	"sync"
 	"testing"
 
-	"GoLogDB/caps"
-	"GoLogDB/client"
+	"github.com/varuniyer/diskey/caps"
+	"github.com/varuniyer/diskey/client"
 )
 
 func inRange(key, start, end string) bool { return start <= key && (end == "" || key < end) }

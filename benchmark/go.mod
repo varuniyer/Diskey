@@ -1,9 +1,9 @@
-module GoLogDB/benchmark
+module github.com/varuniyer/diskey/benchmark
 
 go 1.27
 
 require (
-	GoLogDB v0.0.0
+	github.com/varuniyer/diskey v0.0.0
 	github.com/cockroachdb/pebble v1.1.5
 	github.com/magiconair/properties v1.8.0
 	github.com/pingcap/go-ycsb v1.0.3
@@ -43,4 +43,4 @@ require (
 	google.golang.org/protobuf v1.33.0 // indirect
 )
 
-replace GoLogDB => ../
+replace github.com/varuniyer/diskey => ../

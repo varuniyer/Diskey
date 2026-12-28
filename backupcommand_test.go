@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 var summaryLine = regexp.MustCompile(`^sequence (\d+), (\d+) keys, (\d+) bytes, sha256 ([0-9a-f]{64})\n$`)
@@ -36,7 +36,7 @@ func run(t *testing.T, built string, arguments ...string) (printed, logged strin
 	return out.String(), standardError.String(), 0
 }
 
-// TestBackupCommandBesideAWritingServer runs gologdb backup while eight clients write to a server, past a checkpoint. Each backup must print the line that gologdb verify prints for it, hold a SHA-256 that matches its
+// TestBackupCommandBesideAWritingServer runs diskey backup while eight clients write to a server, past a checkpoint. Each backup must print the line that diskey verify prints for it, hold a SHA-256 that matches its
 // files, and open under a second server that holds every put whose version the backup's sequence covers.
 func TestBackupCommandBesideAWritingServer(t *testing.T) {
 	built, directory := buildBinary(t), t.TempDir()

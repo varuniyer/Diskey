@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"GoLogDB/caps"
-	"GoLogDB/client"
+	"github.com/varuniyer/diskey/caps"
+	"github.com/varuniyer/diskey/client"
 )
 
 // A clientFixture is a server with the projects one and two, and a connection that is logged in as one.

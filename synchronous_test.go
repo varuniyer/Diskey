@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"GoLogDB/client"
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/client"
+	"github.com/varuniyer/diskey/store"
 )
 
 // These are the liveness window and timeout of the primaries under synchronousLimits, and their stream wait is

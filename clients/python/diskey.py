@@ -1,4 +1,4 @@
-"""A client of a gologdb server on Python's standard library, by docs/protocol.md of gologdb's repository."""
+"""A client of a diskey server on Python's standard library, by docs/protocol.md of diskey's repository."""
 
 import io
 import os

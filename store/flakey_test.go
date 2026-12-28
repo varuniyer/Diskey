@@ -20,7 +20,7 @@ func runCommand(name string, arguments ...string) (string, error) {
 
 // TestPowerCutFlakey puts a file system on a loop device under the kernel's dm-flakey target and
 // drops every write that only the page cache holds. It needs root, losetup, dmsetup, and mkfs, and
-// it runs only when GOLOGDB_POWERCUT_FILE_SYSTEM names ext4 or xfs.
+// it runs only when DISKEY_POWERCUT_FILE_SYSTEM names ext4 or xfs.
 func TestPowerCutFlakey(t *testing.T) {
 	flakey(t, func(directory string, cut, restore func() error) {
 		powerRounds(t, directory, *powerRoundCount, cut, restore)
@@ -43,9 +43,9 @@ func TestSynchronousPowerCutFlakey(t *testing.T) {
 
 // flakey mounts the file system and runs rounds on a directory of it.
 func flakey(t *testing.T, rounds func(directory string, cut, restore func() error)) {
-	fileSystemType := os.Getenv("GOLOGDB_POWERCUT_FILE_SYSTEM")
+	fileSystemType := os.Getenv("DISKEY_POWERCUT_FILE_SYSTEM")
 	if fileSystemType == "" || os.Geteuid() != 0 {
-		t.Skip("this test needs root and GOLOGDB_POWERCUT_FILE_SYSTEM set to ext4 or xfs")
+		t.Skip("this test needs root and DISKEY_POWERCUT_FILE_SYSTEM set to ext4 or xfs")
 	}
 	must := func(name string, arguments ...string) string {
 		output, err := runCommand(name, arguments...)
@@ -64,7 +64,7 @@ func flakey(t *testing.T, rounds func(directory string, cut, restore func() erro
 	loop := must("losetup", "--find", "--show", image)
 	t.Cleanup(func() { runCommand("losetup", "--detach", loop) })
 	sectors := must("blockdev", "--getsz", loop)
-	name := fmt.Sprintf("gologdb-flakey-%d", os.Getpid())
+	name := fmt.Sprintf("diskey-flakey-%d", os.Getpid())
 	device := "/dev/mapper/" + name
 	// This table passes every write for an hour.
 	allow := fmt.Sprintf("0 %s flakey %s 0 3600 0", sectors, loop)

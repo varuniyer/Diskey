@@ -22,7 +22,7 @@ func manageInstances(arguments []string) {
 	if err := os.Setenv("AWS_DEFAULT_REGION", environment("AWS_DEFAULT_REGION", "us-east-2")); err != nil {
 		fail(err)
 	}
-	prefix := environment("PREFIX", "gologdb-ycsb2")
+	prefix := environment("PREFIX", "diskey-ycsb2")
 	state := environment("STATE", "instances")
 	if err := os.MkdirAll(state, 0o755); err != nil {
 		fail(err)
@@ -53,7 +53,7 @@ func manageInstances(arguments []string) {
 	requireArguments(arguments, 1)
 	switch action := arguments[0]; action {
 	case "sg":
-		group := ec2("create-security-group", "--group-name", prefix, "--description", "gologdb benchmark, traffic inside the group alone", "--vpc-id", ec2("describe-vpcs", "--filters", "Name=is-default,Values=true", "--query", "Vpcs[0].VpcId", "--output", "text"),
+		group := ec2("create-security-group", "--group-name", prefix, "--description", "diskey benchmark, traffic inside the group alone", "--vpc-id", ec2("describe-vpcs", "--filters", "Name=is-default,Values=true", "--query", "Vpcs[0].VpcId", "--output", "text"),
 			"--tag-specifications", tags("security-group", "sg"), "--query", "GroupId", "--output", "text")
 		ec2("authorize-security-group-ingress", "--group-id", group, "--ip-permissions", "IpProtocol=-1,UserIdGroupPairs=[{GroupId="+group+"}]")
 		save("sg.id", group)
@@ -82,7 +82,7 @@ func manageInstances(arguments []string) {
 			{"shutdown", "-h", "+" + required("LIFETIME_MINUTES", "the minutes after which each instance powers off")},
 			{"echo", "YB init"},
 			{"dnf", "-y", "-q", "install", "git-core", "golang"},
-			{"git", "clone", "-q", "https://github.com/varuniyer/GoLogDB", repositoryPath},
+			{"git", "clone", "-q", "https://github.com/varuniyer/diskey", repositoryPath},
 			{"git", "-C", repositoryPath, "checkout", "-q", commit},
 			append([]string{"env", "HOME=/root", "GOTOOLCHAIN=auto", "go", "-C", repositoryPath + "/benchmark", "run", "./cmd/benchmark", "prepare-instance"}, startArguments...),
 		} {

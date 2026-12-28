@@ -22,7 +22,7 @@ func readBuffers(arguments []string) {
 	out := directory + "/r" + round
 	removeAll(memoryDirectory)
 	makeDirectories(memoryDirectory, out)
-	server, err := startSession(out+"/server.log", "taskset", "-c", "0", "env", "GOLOGDB_DEBUG="+debug, directory+"/gologdb", "-data-directory", memoryDirectory,
+	server, err := startSession(out+"/server.log", "taskset", "-c", "0", "env", "DISKEY_DEBUG="+debug, directory+"/diskey", "-data-directory", memoryDirectory,
 		"-admin-password-hash", bench+"/adminhash", "-listen", "127.0.0.1:"+port)
 	if err != nil {
 		fail(err)
@@ -38,7 +38,7 @@ func readBuffers(arguments []string) {
 		_ = server.Process.Signal(syscall.SIGTERM)
 		os.Exit(1)
 	}
-	properties := []string{"-p", "gologdb.address=127.0.0.1:" + port, "-p", "gologdb.password_file=" + bench + "/pub/projpw", "-p", "writeallfields=true", "-p", "maxscanlength=100", "--interval", "100000"}
+	properties := []string{"-p", "diskey.address=127.0.0.1:" + port, "-p", "diskey.password_file=" + bench + "/pub/projpw", "-p", "writeallfields=true", "-p", "maxscanlength=100", "--interval", "100000"}
 	loadGenerator := func(path string, arguments ...string) {
 		file, err := os.Create(path)
 		if err != nil {
@@ -50,7 +50,7 @@ func readBuffers(arguments []string) {
 		// timeout ends each run with a signal, so its exit status reports a failure.
 		_ = process.Run()
 	}
-	loadGenerator(out+"/load.txt", append([]string{bench + "/bin/go-ycsb", "load", "gologdb", "-P", workloads + "/workloada"}, append(properties, "-p", "recordcount="+records, "--threads", "64")...)...)
+	loadGenerator(out+"/load.txt", append([]string{bench + "/bin/go-ycsb", "load", "diskey", "-P", workloads + "/workloada"}, append(properties, "-p", "recordcount="+records, "--threads", "64")...)...)
 	recordCount := integer(records)
 	time.Sleep(8 * time.Second)
 	for _, spec := range []string{"c:64", "c:256", "e:64", "e:256"} {
@@ -89,7 +89,7 @@ func readBuffers(arguments []string) {
 			}
 		}()
 		result := out + "/run." + tag + ".txt"
-		loadGenerator(result, append([]string{"timeout", "-s", "TERM", "-k", "40", limit, bench + "/bin/go-ycsb", "run", "gologdb", "-P", workloads + "/workload" + workload},
+		loadGenerator(result, append([]string{"timeout", "-s", "TERM", "-k", "40", limit, bench + "/bin/go-ycsb", "run", "diskey", "-P", workloads + "/workload" + workload},
 			append(properties, "-p", "recordcount="+strconv.FormatInt(recordCount, 10), "-p", "operationcount=2000000000", "--threads", threads)...)...)
 		readCounters("after")
 		close(stop)

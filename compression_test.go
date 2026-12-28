@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 // compressingStore opens a store in a new directory whose commits compress values of 256 bytes and more, and returns it with the directory.

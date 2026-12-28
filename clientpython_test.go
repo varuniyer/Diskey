@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"testing"
 
-	"GoLogDB/client"
+	"github.com/varuniyer/diskey/client"
 )
 
 // The types below are the lines that clients/python/runner.py reads and writes.
@@ -226,7 +226,7 @@ type pythonClient struct{ pythonReads }
 
 func dialPythonClient(t *testing.T, address, certificateAuthorityFile, name, password string) (clientUnderTest, error) {
 	t.Helper()
-	process := exec.Command(os.Getenv("GOLOGDB_PYTHON"), "clients/python/runner.py")
+	process := exec.Command(os.Getenv("DISKEY_PYTHON"), "clients/python/runner.py")
 	process.Stderr = os.Stderr
 	input, err := process.StdinPipe()
 	if err != nil {

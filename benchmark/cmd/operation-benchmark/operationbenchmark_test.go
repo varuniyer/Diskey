@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"GoLogDB/benchmark/internal/testserver"
+	"github.com/varuniyer/diskey/benchmark/internal/testserver"
 )
 
 func TestUpperBound(t *testing.T) {
@@ -21,7 +21,7 @@ func TestUpperBound(t *testing.T) {
 func TestEachBenchmarkCaseRunsOnce(t *testing.T) {
 	tenants = 2
 	run := &benchmarkRun{address: testserver.Start(t), password: testserver.ProjectPassword, runDuration: time.Second}
-	loadGologdb(run)
+	loadDiskey(run)
 	for _, benchmarkCase := range cases() {
 		if failed := runCase(run, benchmarkCase, 2); failed != 0 {
 			t.Errorf("%s %s: %d operations failed", benchmarkCase.name, benchmarkCase.variant, failed)

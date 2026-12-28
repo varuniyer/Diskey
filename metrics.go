@@ -56,24 +56,24 @@ func (server *server) writeMetrics(response http.ResponseWriter, _ *http.Request
 		family(name, kind, help)
 		fmt.Fprintf(response, "%s %d\n", name, value)
 	}
-	family("gologdb_requests_total", "counter", "Request frames by operation.")
+	family("diskey_requests_total", "counter", "Request frames by operation.")
 	for operation, name := range operationNames {
 		if name != "" {
-			fmt.Fprintf(response, "gologdb_requests_total{operation=%q} %d\n", name, server.metrics.requests[operation].Load())
+			fmt.Fprintf(response, "diskey_requests_total{operation=%q} %d\n", name, server.metrics.requests[operation].Load())
 		}
 	}
-	family("gologdb_replies_total", "counter", "Replies by status, those to first frames included.")
+	family("diskey_replies_total", "counter", "Replies by status, those to first frames included.")
 	for status, name := range statusNames {
-		fmt.Fprintf(response, "gologdb_replies_total{status=%q} %d\n", name, server.metrics.replies[status].Load())
+		fmt.Fprintf(response, "diskey_replies_total{status=%q} %d\n", name, server.metrics.replies[status].Load())
 	}
-	single("gologdb_commits_total", "counter", "Groups of writes that committed.", server.metrics.commits.Load())
-	single("gologdb_commit_failures_total", "counter", "Groups of writes whose commit failed.", server.metrics.commitFailures.Load())
-	single("gologdb_sequence", "gauge", "The sequence number of the last commit.", sequence)
-	single("gologdb_connections", "gauge", "Open client connections.", uint64(server.metrics.connections.Load()))
-	single("gologdb_snapshots", "gauge", "Snapshots that connections hold.", uint64(len(server.snapshots)))
+	single("diskey_commits_total", "counter", "Groups of writes that committed.", server.metrics.commits.Load())
+	single("diskey_commit_failures_total", "counter", "Groups of writes whose commit failed.", server.metrics.commitFailures.Load())
+	single("diskey_sequence", "gauge", "The sequence number of the last commit.", sequence)
+	single("diskey_connections", "gauge", "Open client connections.", uint64(server.metrics.connections.Load()))
+	single("diskey_snapshots", "gauge", "Snapshots that connections hold.", uint64(len(server.snapshots)))
 	if acknowledgments := server.acknowledgments.Load(); acknowledgments != nil {
-		single("gologdb_replicas_required", "gauge", "Replicas that a write waits for.", uint64(acknowledgments.Required()))
-		single("gologdb_replicas_up_to_date", "gauge", "Replicas that are up to date.", uint64(acknowledgments.CountUpToDate()))
+		single("diskey_replicas_required", "gauge", "Replicas that a write waits for.", uint64(acknowledgments.Required()))
+		single("diskey_replicas_up_to_date", "gauge", "Replicas that are up to date.", uint64(acknowledgments.CountUpToDate()))
 	}
 	heap := []runtimemetrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
 	runtimemetrics.Read(heap)

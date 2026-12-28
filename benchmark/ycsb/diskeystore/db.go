@@ -1,5 +1,5 @@
-// Package gologdbstore is a go-ycsb binding that runs gologdb's store package inside the go-ycsb process.
-package gologdbstore
+// Package diskeystore is a go-ycsb binding that runs diskey's store package inside the go-ycsb process.
+package diskeystore
 
 import (
 	"context"
@@ -12,8 +12,8 @@ import (
 	"github.com/pingcap/go-ycsb/pkg/util"
 	"github.com/pingcap/go-ycsb/pkg/ycsb"
 
-	"GoLogDB/benchmark/ycsb/rows"
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/benchmark/ycsb/rows"
+	"github.com/varuniyer/diskey/store"
 )
 
 // A pendingWrite is one write that waits for the commit that holds it.
@@ -32,9 +32,9 @@ type database struct {
 type creator struct{}
 
 func (creator) Create(workloadProperties *properties.Properties) (ycsb.DB, error) {
-	dir := workloadProperties.GetString("gologdbstore.dir", "")
+	dir := workloadProperties.GetString("diskeystore.dir", "")
 	if dir == "" {
-		return nil, errors.New("the property gologdbstore.dir must name a directory")
+		return nil, errors.New("the property diskeystore.dir must name a directory")
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -145,5 +145,5 @@ func (database *database) Delete(_ context.Context, table string, key string) er
 }
 
 func init() {
-	ycsb.RegisterDBCreator("gologdbstore", creator{})
+	ycsb.RegisterDBCreator("diskeystore", creator{})
 }

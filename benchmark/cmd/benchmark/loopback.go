@@ -27,7 +27,7 @@ var loopbackDesigns = map[string]loopbackDesign{
 }
 
 // loopbackServers are the network stores, each with a part of the command line of its server.
-var loopbackServers = []struct{ store, process string }{{"gologdb-tls", "gologdb"}, {"etcd", "etcd"}, {"valkey-always", "valkey-server"}}
+var loopbackServers = []struct{ store, process string }{{"diskey-tls", "diskey"}, {"etcd", "etcd"}, {"valkey-always", "valkey-server"}}
 
 // rotated returns the items starting at index, so that each instance runs them in another order.
 func rotated[T any](items []T, index int) []T {

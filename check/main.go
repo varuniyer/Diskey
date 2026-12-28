@@ -77,7 +77,7 @@ func unprivilegedChecks(work string) error {
 			if err != nil {
 				return err
 			}
-			err = run(log, repository, []string{"GOLOGDB_PYTHON=" + environment + "/bin/python"}, "go", "test", "-timeout", "120m", "-run", "^TestClients", "-v", ".")
+			err = run(log, repository, []string{"DISKEY_PYTHON=" + environment + "/bin/python"}, "go", "test", "-timeout", "120m", "-run", "^TestClients", "-v", ".")
 			if err != nil {
 				return err
 			}
@@ -87,7 +87,7 @@ func unprivilegedChecks(work string) error {
 		}},
 		check{"cross_builds", func(log io.Writer) error {
 			for _, architecture := range architectures {
-				if err := run(log, repository, []string{"GOARCH=" + architecture}, "go", "build", "-o", work+"/gologdb-linux-"+architecture, "."); err != nil {
+				if err := run(log, repository, []string{"GOARCH=" + architecture}, "go", "build", "-o", work+"/diskey-linux-"+architecture, "."); err != nil {
 					return err
 				}
 			}
@@ -129,7 +129,7 @@ func powerCutTests(work string) error {
 	// flakey adds one dm-flakey test on fileSystem. Each run makes its own image and devices.
 	flakey := func(fileSystem, test string, flags ...string) {
 		checks = append(checks, check{strings.Join(append([]string{"flakey", fileSystem, test}, flags...), " "), func(log io.Writer) error {
-			return powerCut(log, []string{"GOLOGDB_POWERCUT_FILE_SYSTEM=" + fileSystem}, test, flags...)
+			return powerCut(log, []string{"DISKEY_POWERCUT_FILE_SYSTEM=" + fileSystem}, test, flags...)
 		}})
 	}
 	for _, fileSystem := range []string{"ext4", "xfs"} {

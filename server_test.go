@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 func keepLimits(*limits) {}

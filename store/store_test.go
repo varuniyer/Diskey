@@ -202,7 +202,7 @@ func TestOpenRefusesADirectoryThatAnotherStoreHolds(t *testing.T) {
 	}
 	otherProcess := func() error {
 		opening := exec.Command(os.Args[0], "-test.run=^$")
-		opening.Env = append(os.Environ(), "GOLOGDB_OPEN_DIRECTORY="+directory)
+		opening.Env = append(os.Environ(), "DISKEY_OPEN_DIRECTORY="+directory)
 		return opening.Run()
 	}
 	if otherProcess() == nil {

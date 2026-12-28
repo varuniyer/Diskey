@@ -3,14 +3,14 @@ requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gologdb"
+name = "diskey"
 version = "0"
-description = "Client of a gologdb server on Python's standard library alone"
+description = "Client of a diskey server on Python's standard library alone"
 requires-python = ">=3.13"
 license = "MIT"
 
 [tool.setuptools]
-py-modules = ["gologdb"]
+py-modules = ["diskey"]
 
 [tool.ruff]
 line-length = 120

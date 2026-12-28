@@ -1,5 +1,5 @@
-// operation-benchmark loads 500,000 records of 1 KB under the keys tenant/<n>/item/<id> and measures each operation of gologdb
-// beside the same task on gologdb's plain operations. Each line holds the rate, the latencies, and the bytes
+// operation-benchmark loads 500,000 records of 1 KB under the keys tenant/<n>/item/<id> and measures each operation of diskey
+// beside the same task on diskey's plain operations. Each line holds the rate, the latencies, and the bytes
 // that a client sent and received for each operation.
 package main
 
@@ -22,7 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"GoLogDB/client"
+	"github.com/varuniyer/diskey/client"
 )
 
 var tenants = 100
@@ -85,7 +85,7 @@ type benchmarkRun struct {
 	controlAddress    string
 }
 
-func (run *benchmarkRun) dialGologdb() *client.Client {
+func (run *benchmarkRun) dialDiskey() *client.Client {
 	connection, err := client.Dialer{TLS: run.tls, Wrap: func(connection net.Conn) net.Conn {
 		return countingConnection{connection, &run.counts}
 	}}.Dial(run.address, "ycsb", run.password)
@@ -100,7 +100,7 @@ func randomItem(thread *benchmarkThread) string {
 }
 
 func main() {
-	address := flag.String("address", "127.0.0.1:7001", "This sets the address of the gologdb server.")
+	address := flag.String("address", "127.0.0.1:7001", "This sets the address of the diskey server.")
 	certificateAuthorityFile := flag.String("certificate-authority-file", "", "This names the PEM file of the certificate authority that signed the server's certificate.")
 	passwordFile := flag.String("password-file", "", "This names the file that holds the password of the project ycsb.")
 	mode := flag.String("mode", "run", "This sets the mode, load or run.")
@@ -126,7 +126,7 @@ func main() {
 		}
 	}
 	if *mode == "load" {
-		loadGologdb(run)
+		loadDiskey(run)
 		return
 	}
 	for _, benchmarkCase := range cases() {
@@ -155,7 +155,7 @@ func runCase(run *benchmarkRun, benchmarkCase testCase, threads int) int {
 	benchmarkThreads := make([]*benchmarkThread, threads)
 	for i := range benchmarkThreads {
 		thread := &benchmarkThread{random: rand.New(rand.NewPCG(uint64(i)+1, 99)), ctx: ctx, versionsOfKeys: map[string]uint64{}, owner: fmt.Appendf(nil, "worker-%d", i), nextTemporaryKey: &run.nextTemporaryKey}
-		thread.connection = run.dialGologdb()
+		thread.connection = run.dialDiskey()
 		benchmarkThreads[i] = thread
 		if benchmarkCase.begin != nil {
 			if err := benchmarkCase.begin(thread); err != nil {
@@ -222,7 +222,7 @@ func runCase(run *benchmarkRun, benchmarkCase testCase, threads int) int {
 	return errorCount
 }
 
-func loadGologdb(run *benchmarkRun) {
+func loadDiskey(run *benchmarkRun) {
 	var next atomic.Int64
 	total := int64(tenants * itemsPerTenant)
 	var threadsDone sync.WaitGroup
@@ -231,7 +231,7 @@ func loadGologdb(run *benchmarkRun) {
 		threadsDone.Add(1)
 		go func() {
 			defer threadsDone.Done()
-			connection := run.dialGologdb()
+			connection := run.dialDiskey()
 			defer connection.Close()
 			for {
 				n := next.Add(1) - 1
@@ -245,7 +245,7 @@ func loadGologdb(run *benchmarkRun) {
 		}()
 	}
 	threadsDone.Wait()
-	fmt.Printf("L gologdb records=%d secs=%.0f\n", total, time.Since(started).Seconds())
+	fmt.Printf("L diskey records=%d secs=%.0f\n", total, time.Since(started).Seconds())
 }
 
 // networkCounters returns the bytes that the server instance's counters hold for packets into and out of the stores' ports.
@@ -277,7 +277,7 @@ func (run *benchmarkRun) callControlEndpoint(action string) string {
 	return string(buffer)
 }
 
-// bytes returns the bytes that the connections of gologdb sent and received.
+// bytes returns the bytes that the connections of diskey sent and received.
 func (run *benchmarkRun) bytes() (sent, received int64) {
 	return run.counts.sent.Load(), run.counts.received.Load()
 }

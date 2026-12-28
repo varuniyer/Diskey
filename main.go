@@ -1,4 +1,4 @@
-// Command gologdb serves a store's keys and values over TCP or a Unix socket, or with -replica-of serves a copy of another server's
+// Command diskey serves a store's keys and values over TCP or a Unix socket, or with -replica-of serves a copy of another server's
 // store. Its commands are "hash", which prints a password's hash, "backup", "verify", and "promote",
 // which makes a replica's directory a primary's.
 package main
@@ -20,7 +20,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 func hashCommand() {
@@ -36,7 +36,7 @@ func hashCommand() {
 		// The settings are read after each stop, because a shell can change them while the command is stopped.
 		var settings syscall.Termios
 		if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, os.Stdin.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&settings))); errno != 0 {
-			log.Fatal("Standard input must be a terminal, because \"gologdb hash\" reads the password there with the echo off.")
+			log.Fatal("Standard input must be a terminal, because \"diskey hash\" reads the password there with the echo off.")
 		}
 		withoutEcho := settings
 		withoutEcho.Lflag &^= syscall.ECHO
@@ -73,7 +73,7 @@ func hashCommand() {
 	// The typed line end stays hidden while the echo is off, so standard error gets one here.
 	fmt.Fprintln(os.Stderr)
 	if received != nil {
-		log.Fatalf("The signal %q ended \"gologdb hash\" before it read a password.", received)
+		log.Fatalf("The signal %q ended \"diskey hash\" before it read a password.", received)
 	}
 	if errno != 0 {
 		log.Fatal(errno)
@@ -150,9 +150,9 @@ func main() {
 	metricsListen := flag.String("metrics-listen", "", "The server answers GET /metrics over HTTP on this loopback address, or with fd/N on an inherited socket. Setting the flag turns on the metrics page, which is off by default.")
 	certificateFile := flag.String("certificate", "", "This file holds the TLS certificate chain in PEM.")
 	keyFile := flag.String("key", "", "This file holds the certificate's private key in PEM.")
-	adminHashFile := flag.String("admin-password-hash", "", "This file holds the line that \"gologdb hash\" printed for the administrative password.")
+	adminHashFile := flag.String("admin-password-hash", "", "This file holds the line that \"diskey hash\" printed for the administrative password.")
 	adminNetworkList := flag.String("admin-networks", "127.0.0.0/8,::1/128", "The administrative credential logs in from these networks, which commas separate.")
-	replicationHashFile := flag.String("replication-password-hash", "", "This file holds the line that \"gologdb hash\" printed for the password of the replication credential, which replicas log in with.")
+	replicationHashFile := flag.String("replication-password-hash", "", "This file holds the line that \"diskey hash\" printed for the password of the replication credential, which replicas log in with.")
 	replicationNetworkList := flag.String("replication-networks", "127.0.0.0/8,::1/128", "The replication credential logs in from these networks, which commas separate.")
 	replicaOf := flag.String("replica-of", "", "The server replicates from the primary at this host and port, and answers every write with the status Replica.")
 	replicaName := flag.String("replica-name", replicationName, "The replica logs in to the primary with this credential name.")
@@ -269,9 +269,9 @@ func main() {
 		}
 		os.Exit(0)
 	}()
-	log.Printf("gologdb serves %s on %s.", *data, listener.Addr())
+	log.Printf("diskey serves %s on %s.", *data, listener.Addr())
 	if metricsListener != nil {
-		log.Printf("gologdb serves metrics on %s.", metricsListener.Addr())
+		log.Printf("diskey serves metrics on %s.", metricsListener.Addr())
 		go func() { log.Fatal(server.serveMetrics(metricsListener)) }()
 	}
 	if replicating {

@@ -8,7 +8,7 @@ import (
 	"iter"
 	"time"
 
-	"GoLogDB/client"
+	"github.com/varuniyer/diskey/client"
 )
 
 func cases() []testCase {

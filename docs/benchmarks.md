@@ -4,7 +4,7 @@
 
 The runs happened on 2026-12-25 and 2026-12-26 (UTC) with go-ycsb v1.0.3 on Fedora 45's kernel 7.3.9 with SELinux enforcing, in us-east-2. Each store kept its data on an ext4 file system on a 30 GB gp3 volume. The runs of Network Key-Value Stores and In-Process Stores loaded 500,000 records of 1 KB through 64 threads, and every rate in this page is in operations per second. Each later section states its own machines. The separate load generators of those sections ran in us-east-2c with their servers.
 
-Every GoLogDB server was built from commit `58b67f1` with Go 1.27.5.
+Every Diskey server was built from commit `58b67f1` with Go 1.27.5.
 
 The tables of Network Key-Value Stores and In-Process Stores come from runs in which the store and go-ycsb shared one instance.
 
@@ -18,39 +18,39 @@ The tables of Network Key-Value Stores and In-Process Stores come from runs in w
 
 The matched settings of the network stores are these.
 
-- The stores are GoLogDB, etcd 3.7.5, and Valkey 9.2.2 built from its release archive with TLS, and Valkey runs with `appendfsync always` (see [Comparison](comparison.md)).
+- The stores are Diskey, etcd 3.7.5, and Valkey 9.2.2 built from its release archive with TLS, and Valkey runs with `appendfsync always` (see [Comparison](comparison.md)).
 - Each server listens over TLS with a P-256 certificate from a per-instance certificate authority, and each client verifies the certificate against that authority. Every program uses its own default TLS version and cipher suites.
-- Every acknowledged write reached the disk. GoLogDB commits through a group-commit window of 2 milliseconds, etcd syncs its write-ahead log by default, and Valkey syncs on every write.
+- Every acknowledged write reached the disk. Diskey commits through a group-commit window of 2 milliseconds, etcd syncs its write-ahead log by default, and Valkey syncs on every write.
 
 ## Network Key-Value Stores
 
-Each store started with a fresh load on each instance. The one-processor runs took five rounds, and a round ran workloads A, B, C, F, D, and E in turn, each at 1 thread and then at 64 threads. The workload E results list GoLogDB and etcd, because go-ycsb's Redis binding returns `scan is not supported` from `Scan` (`db/redis/db.go`, line 107). The highest CPU of go-ycsb's three processors was 62 percent in any one-processor run.
+Each store started with a fresh load on each instance. The one-processor runs took five rounds, and a round ran workloads A, B, C, F, D, and E in turn, each at 1 thread and then at 64 threads. The workload E results list Diskey and etcd, because go-ycsb's Redis binding returns `scan is not supported` from `Scan` (`db/redis/db.go`, line 107). The highest CPU of go-ycsb's three processors was 62 percent in any one-processor run.
 
 ### One Thread
 
 | Store | A | B | C | D | F |
 | --- | --- | --- | --- | --- | --- |
-| GoLogDB | 269 ± 1 | 2,566 ± 25 | 60,610 ± 720 | 2,582 ± 21 | 401 ± 1 |
+| Diskey | 269 ± 1 | 2,566 ± 25 | 60,610 ± 720 | 2,582 ± 21 | 401 ± 1 |
 | etcd | 1,032 ± 4 | 4,697 ± 38 | 8,264 ± 90 | 4,735 ± 34 | 1,445 ± 5 |
 | Valkey | 708 ± 8 | 6,543 ± 58 | 58,418 ± 494 | 6,577 ± 57 | 1,096 ± 1 |
 
-Workload E reached 1,897 ± 25 for GoLogDB and 41 ± 3 for etcd.
+Workload E reached 1,897 ± 25 for Diskey and 41 ± 3 for etcd.
 
 ### 64 Threads
 
 | Store | A | B | C | D | F |
 | --- | --- | --- | --- | --- | --- |
-| GoLogDB | 13,341 ± 212 | 32,446 ± 1,462 | 118,645 ± 2,125 | 63,689 ± 3,319 | 18,769 ± 378 |
+| Diskey | 13,341 ± 212 | 32,446 ± 1,462 | 118,645 ± 2,125 | 63,689 ± 3,319 | 18,769 ± 378 |
 | etcd | 3,515 ± 157 | 7,075 ± 145 | 13,145 ± 215 | 7,198 ± 109 | 4,454 ± 118 |
 | Valkey | 12,532 ± 129 | 17,066 ± 38 | 154,161 ± 2,006 | 16,910 ± 113 | 13,314 ± 108 |
 
-Workload E reached 4,518 ± 71 for GoLogDB and 46 ± 3 for etcd.
+Workload E reached 4,518 ± 71 for Diskey and 46 ± 3 for etcd.
 
 ### Load Speed
 
 | Store | Inserts per second |
 | --- | --- |
-| GoLogDB | 7,555 ± 80 |
+| Diskey | 7,555 ± 80 |
 | etcd | 2,498 ± 70 |
 | Valkey | 10,357 ± 121 |
 
@@ -60,13 +60,13 @@ A server with 4 processors ran workloads A, B, C, D, and F at 64 threads, three 
 
 | Store | A | B | C | D | F |
 | --- | --- | --- | --- | --- | --- |
-| GoLogDB | 14,679 ± 196 | 119,743 ± 1,964 | 359,017 ± 5,171 | 130,377 ± 1,716 | 21,553 ± 312 |
+| Diskey | 14,679 ± 196 | 119,743 ± 1,964 | 359,017 ± 5,171 | 130,377 ± 1,716 | 21,553 ± 312 |
 | etcd | 9,995 ± 74 | 14,656 ± 156 | 33,316 ± 427 | 14,693 ± 97 | 10,388 ± 35 |
 | Valkey | 13,740 ± 217 | 18,644 ± 59 | 157,438 ± 2,167 | 18,599 ± 68 | 14,959 ± 127 |
 
 | Store | A | B | C | D | F |
 | --- | --- | --- | --- | --- | --- |
-| GoLogDB | 2% | 24% | 69% | 24% | 3% |
+| Diskey | 2% | 24% | 69% | 24% | 3% |
 | etcd | 7% | 12% | 31% | 12% | 7% |
 | Valkey | 2% | 2% | 49% | 2% | 2% |
 
@@ -74,7 +74,7 @@ A server with 4 processors ran workloads A, B, C, D, and F at 64 threads, three 
 
 Each store ran inside the go-ycsb process with a sync on every acknowledged write. Each instance ran five rounds at 64 threads followed by five rounds at 1 thread, and the CPU readings in the raw results are those of the one processor. The rows use these settings.
 
-- The GoLogDB rows use the `store` package with its 2-millisecond group-commit window and two syncs per commit.
+- The Diskey rows use the `store` package with its 2-millisecond group-commit window and two syncs per commit.
 - The bbolt rows write through `Batch` with the default maximum delay of 10 milliseconds, so its 1-thread rates follow that delay.
 - The Badger rows set `sync_writes` on, and an update that conflicts starts again.
 - The Pebble rows use version 1.1.5 with default options and `pebble.Sync` on every write.
@@ -83,7 +83,7 @@ Each store ran inside the go-ycsb process with a sync on every acknowledged writ
 
 | Store | A | B | C | D | E | F |
 | --- | --- | --- | --- | --- | --- | --- |
-| GoLogDB | 268 ± 4 | 2,629 ± 21 | 189,033 ± 6,015 | 2,641 ± 13 | 1,999 ± 16 | 400 ± 1 |
+| Diskey | 268 ± 4 | 2,629 ± 21 | 189,033 ± 6,015 | 2,641 ± 13 | 1,999 ± 16 | 400 ± 1 |
 | bbolt | 166 ± 1 | 1,651 ± 23 | 318,108 ± 6,707 | 1,629 ± 10 | 1,462 ± 20 | 248 ± 2 |
 | Badger | 728 ± 7 | 4,506 ± 53 | 14,579 ± 462 | 6,528 ± 68 | 106 ± 2 | 1,093 ± 5 |
 | Pebble | 755 ± 2 | 6,460 ± 48 | 57,288 ± 1,273 | 7,858 ± 33 | 3,840 ± 74 | 1,150 ± 2 |
@@ -92,7 +92,7 @@ Each store ran inside the go-ycsb process with a sync on every acknowledged writ
 
 | Store | A | B | C | D | E | F |
 | --- | --- | --- | --- | --- | --- | --- |
-| GoLogDB | 13,876 ± 178 | 48,342 ± 2,008 | 178,890 ± 6,962 | 63,896 ± 5,394 | 5,630 ± 65 | 19,920 ± 271 |
+| Diskey | 13,876 ± 178 | 48,342 ± 2,008 | 178,890 ± 6,962 | 63,896 ± 5,394 | 5,630 ± 65 | 19,920 ± 271 |
 | bbolt | 2,234 ± 1 | 21,421 ± 143 | 322,414 ± 8,344 | 85,541 ± 86 | 12,123 ± 241 | 3,341 ± 4 |
 | Badger | 17,268 ± 164 | 68,339 ± 1,075 | 147,237 ± 2,324 | 110,874 ± 1,447 | 1,380 ± 20 | 26,287 ± 424 |
 | Pebble | 18,676 ± 185 | 24,895 ± 250 | 64,094 ± 3,598 | 46,904 ± 2,123 | 6,884 ± 173 | 21,074 ± 572 |
@@ -103,12 +103,12 @@ Badger's rates fell across the five rounds at 64 threads. Its workload C rate fe
 
 | Store | Inserts per second |
 | --- | --- |
-| GoLogDB | 7,120 ± 29 |
+| Diskey | 7,120 ± 29 |
 | bbolt | 4,148 ± 3 |
 | Badger | 10,457 ± 12 |
 | Pebble | 22,877 ± 365 |
 
-### GoLogDB In-Process and over TLS
+### Diskey In-Process and over TLS
 
 The in-process row runs the store and go-ycsb together on one processor. The TLS row gives the server one processor and runs go-ycsb on three others of the same instance.
 
@@ -119,19 +119,19 @@ The in-process row runs the store and go-ycsb together on one processor. The TLS
 
 ## Syncs per Acknowledged Update
 
-A run of 500 updates from one thread counted the server's sync calls after a load of 500,000 records. bbolt's run held 300 updates. GoLogDB, Valkey, and etcd ran on an m9g.medium under `strace -f --seccomp-bpf`, which stops a server at its sync calls alone, with go-ycsb on an m9g.large. bbolt and Badger ran inside go-ycsb on an m9g.medium under `strace`.
+A run of 500 updates from one thread counted the server's sync calls after a load of 500,000 records. bbolt's run held 300 updates. Diskey, Valkey, and etcd ran on an m9g.medium under `strace -f --seccomp-bpf`, which stops a server at its sync calls alone, with go-ycsb on an m9g.large. bbolt and Badger ran inside go-ycsb on an m9g.medium under `strace`.
 
-- GoLogDB made 2.00 `fsync` calls per update, with a mean of 2.65 ms each.
+- Diskey made 2.00 `fsync` calls per update, with a mean of 2.65 ms each.
 - Valkey made 1.00 `fdatasync` call per update, with a mean of 2.68 ms.
 - etcd made 1.04 `fdatasync` calls per update.
 - bbolt made 2.00 `fdatasync` calls per update.
 - Badger made 0.01 `fsync` calls per update and wrote through files opened with `O_DSYNC`.
 
-A run of 8,000 updates from 16 threads made 0.125 syncs per update for GoLogDB and Valkey and 0.46 for etcd.
+A run of 8,000 updates from 16 threads made 0.125 syncs per update for Diskey and Valkey and 0.46 for etcd.
 
 ## Extended Operations
 
-The basic operations are get, put, delete, and an ordered scan, and the extended operations are every other operation of GoLogDB. The extended runs used 500,000 records of 1 KB under the keys `tenant/<n>/item/<id>`, with 100 tenants of 5,000 items each. Each case ran for 15 seconds at 1 thread and at 64 threads over TLS. The GoLogDB server ran on an m9g.medium with a load generator of its own, an m9g.large. Each case runs in up to two variants for the same task. The `extended` variant uses GoLogDB's extended operation. The `plain` variant uses the basic operations alone. Get, put, and delete are one frame in both variants, so the `extended` and `plain` variants are the same operation for them and the tables list one GoLogDB result.
+The basic operations are get, put, delete, and an ordered scan, and the extended operations are every other operation of Diskey. The extended runs used 500,000 records of 1 KB under the keys `tenant/<n>/item/<id>`, with 100 tenants of 5,000 items each. Each case ran for 15 seconds at 1 thread and at 64 threads over TLS. The Diskey server ran on an m9g.medium with a load generator of its own, an m9g.large. Each case runs in up to two variants for the same task. The `extended` variant uses Diskey's extended operation. The `plain` variant uses the basic operations alone. Get, put, and delete are one frame in both variants, so the `extended` and `plain` variants are the same operation for them and the tables list one Diskey result.
 
 The bytes are per operation and come from the server's network counters at 1 thread, where "in" is what the server received and "out" is what it sent. The saved column is the `plain` variant's total minus the `extended` variant's total. The `plain` batch reads the item and the counter and writes both, and it gives up the atomicity of the single batch.
 
@@ -266,7 +266,7 @@ Separate runs without those two settings counted errors from two sources.
 
 ## Rerunning
 
-`GOLOGDB_MEASURE=1 TMPDIR=DIRECTORY go test -run TestMeasureSynchronousWrites -v .` in the server's package runs the synchronous-write measurements on the directory's file system.
+`DISKEY_MEASURE=1 TMPDIR=DIRECTORY go test -run TestMeasureSynchronousWrites -v .` in the server's package runs the synchronous-write measurements on the directory's file system.
 
 The `benchmark` command in `benchmark/cmd/benchmark` starts the instances and runs each plan, and `go -C benchmark run ./cmd/benchmark ec2` creates and removes its EC2 resources. The command reads the subnet of the instances from `SUBNET` and the lifetime of each instance from `LIFETIME_MINUTES`. Each instance clones this repository from GitHub, so GitHub must hold the commit that the command names.
 

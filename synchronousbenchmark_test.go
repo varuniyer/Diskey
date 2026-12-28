@@ -63,10 +63,10 @@ func percentile(sorted []time.Duration, percent int) time.Duration {
 
 // TestMeasureSynchronousWrites prints the rate and latency of 100-byte puts for a primary without replicas and for
 // one with a synchronous replica, and then the latency of writes around one checkpoint. The directory that TMPDIR
-// names holds both stores. It runs only when GOLOGDB_MEASURE is set.
+// names holds both stores. It runs only when DISKEY_MEASURE is set.
 func TestMeasureSynchronousWrites(t *testing.T) {
-	if os.Getenv("GOLOGDB_MEASURE") == "" {
-		t.Skip("set GOLOGDB_MEASURE to run the measurements")
+	if os.Getenv("DISKEY_MEASURE") == "" {
+		t.Skip("set DISKEY_MEASURE to run the measurements")
 	}
 	for _, synchronous := range []bool{false, true} {
 		for _, connections := range []int{1, 64, 256} {

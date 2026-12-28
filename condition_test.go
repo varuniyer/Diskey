@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"GoLogDB/caps"
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/caps"
+	"github.com/varuniyer/diskey/store"
 )
 
 // unchanged is a transaction that puts the key 0 when every key from start to end is as it was at since.

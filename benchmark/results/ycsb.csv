@@ -1,16 +1,16 @@
 group,store,workload,threads,mean_ops_per_s,sample_stdev,lowest_instance,highest_instance
-network,gologdb,A,1,269,1,268,270
-network,gologdb,B,1,2566,25,2538,2594
-network,gologdb,C,1,60610,720,59568,61229
-network,gologdb,D,1,2582,21,2556,2612
-network,gologdb,E,1,1897,25,1872,1931
-network,gologdb,F,1,401,1,400,403
-network,gologdb,A,64,13341,212,13058,13635
-network,gologdb,B,64,32446,1462,30716,34728
-network,gologdb,C,64,118645,2125,116598,121407
-network,gologdb,D,64,63689,3319,60781,68187
-network,gologdb,E,64,4518,71,4446,4625
-network,gologdb,F,64,18769,378,18288,19050
+network,diskey,A,1,269,1,268,270
+network,diskey,B,1,2566,25,2538,2594
+network,diskey,C,1,60610,720,59568,61229
+network,diskey,D,1,2582,21,2556,2612
+network,diskey,E,1,1897,25,1872,1931
+network,diskey,F,1,401,1,400,403
+network,diskey,A,64,13341,212,13058,13635
+network,diskey,B,64,32446,1462,30716,34728
+network,diskey,C,64,118645,2125,116598,121407
+network,diskey,D,64,63689,3319,60781,68187
+network,diskey,E,64,4518,71,4446,4625
+network,diskey,F,64,18769,378,18288,19050
 network,etcd,A,1,1032,4,1028,1038
 network,etcd,B,1,4697,38,4658,4749
 network,etcd,C,1,8264,90,8156,8399
@@ -33,18 +33,18 @@ network,Valkey,B,64,17066,38,17021,17114
 network,Valkey,C,64,154161,2006,150718,155665
 network,Valkey,D,64,16910,113,16817,17097
 network,Valkey,F,64,13314,108,13221,13484
-in-process,gologdb,A,1,268,4,260,271
-in-process,gologdb,B,1,2629,21,2599,2652
-in-process,gologdb,C,1,189033,6015,179176,194323
-in-process,gologdb,D,1,2641,13,2625,2658
-in-process,gologdb,E,1,1999,16,1978,2022
-in-process,gologdb,F,1,400,1,398,402
-in-process,gologdb,A,64,13876,178,13721,14149
-in-process,gologdb,B,64,48342,2008,45639,50777
-in-process,gologdb,C,64,178890,6962,170765,189537
-in-process,gologdb,D,64,63896,5394,56096,71232
-in-process,gologdb,E,64,5630,65,5541,5723
-in-process,gologdb,F,64,19920,271,19676,20294
+in-process,diskey,A,1,268,4,260,271
+in-process,diskey,B,1,2629,21,2599,2652
+in-process,diskey,C,1,189033,6015,179176,194323
+in-process,diskey,D,1,2641,13,2625,2658
+in-process,diskey,E,1,1999,16,1978,2022
+in-process,diskey,F,1,400,1,398,402
+in-process,diskey,A,64,13876,178,13721,14149
+in-process,diskey,B,64,48342,2008,45639,50777
+in-process,diskey,C,64,178890,6962,170765,189537
+in-process,diskey,D,64,63896,5394,56096,71232
+in-process,diskey,E,64,5630,65,5541,5723
+in-process,diskey,F,64,19920,271,19676,20294
 in-process,bbolt,A,1,166,1,165,167
 in-process,bbolt,B,1,1651,23,1624,1675
 in-process,bbolt,C,1,318108,6707,310624,328465
@@ -81,11 +81,11 @@ in-process,Pebble,C,64,64094,3598,60711,69820
 in-process,Pebble,D,64,46904,2123,43751,49574
 in-process,Pebble,E,64,6884,173,6698,7129
 in-process,Pebble,F,64,21074,572,20351,21845
-four-processor server,gologdb,A,64,14679,196,14382,14894
-four-processor server,gologdb,B,64,119743,1964,116277,121120
-four-processor server,gologdb,C,64,359017,5171,350220,363211
-four-processor server,gologdb,D,64,130377,1716,127420,131661
-four-processor server,gologdb,F,64,21553,312,21024,21787
+four-processor server,diskey,A,64,14679,196,14382,14894
+four-processor server,diskey,B,64,119743,1964,116277,121120
+four-processor server,diskey,C,64,359017,5171,350220,363211
+four-processor server,diskey,D,64,130377,1716,127420,131661
+four-processor server,diskey,F,64,21553,312,21024,21787
 four-processor server,etcd,A,64,9995,74,9872,10061
 four-processor server,etcd,B,64,14656,156,14495,14826
 four-processor server,etcd,C,64,33316,427,32783,33878

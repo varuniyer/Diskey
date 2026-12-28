@@ -48,25 +48,25 @@ func powerCut(test, binary string, flags []string) error {
 		}
 		return nil
 	}
-	const replicaSync = "GOLOGDB_REPLICA_SYNC_DOES_NOTHING"
+	const replicaSync = "DISKEY_REPLICA_SYNC_DOES_NOTHING"
 	lostReplicaCommit := `the replica printed [0-9]+ and holds|the replica fails to open`
 	if strings.HasPrefix(test, "TestSynchronous") {
 		if err := control(replicaSync, "The first control passed, so the test cannot see a lost replica commit.", lostReplicaCommit); err != nil {
 			return err
 		}
-		return control("GOLOGDB_ACKNOWLEDGE_BEFORE_REPLICA",
+		return control("DISKEY_ACKNOWLEDGE_BEFORE_REPLICA",
 			"The second control passed, so the test cannot see a commit that the writer acknowledged before the replica held it.", lostReplicaCommit)
 	}
 	if strings.HasPrefix(test, "TestReplica") {
 		return control(replicaSync, "The control passed, so the test cannot see a lost replica commit.", lostReplicaCommit)
 	}
-	err = control("GOLOGDB_WRITER_SYNC_DOES_NOTHING", "The control passed, so the test cannot see a lost commit.",
+	err = control("DISKEY_WRITER_SYNC_DOES_NOTHING", "The control passed, so the test cannot see a lost commit.",
 		`the writer printed [0-9]+ and the store holds|the open after [0-9]+ acknowledged commits failed|contents differ|The writer's (open|read) failed|the printed backup`)
 	// xfs writes a file to disk when it closes after a truncate, which a backup does, so only the other file systems lose it.
-	if err != nil || os.Getenv("GOLOGDB_POWERCUT_FILE_SYSTEM") == "xfs" {
+	if err != nil || os.Getenv("DISKEY_POWERCUT_FILE_SYSTEM") == "xfs" {
 		return err
 	}
-	return control("GOLOGDB_BACKUP_SYNC_DOES_NOTHING", "The second control passed, so the test cannot see a lost backup.", "the printed backup")
+	return control("DISKEY_BACKUP_SYNC_DOES_NOTHING", "The second control passed, so the test cannot see a lost backup.", "the printed backup")
 }
 
 const mountPoint = "/mnt/lazyfs"

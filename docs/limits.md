@@ -13,7 +13,7 @@
 - A damaged page fails every read that reaches it, so a damaged inner node fails the reads of every key under it.
 - A read of a value walks the tree from its root, reading the nodes that the cache lacks, and inflates a compressed value. A value in a value file takes one read. The store keeps each dictionary in memory after its first read.
 - A commit's record is built in memory before it is written.
-- A backup holds a read buffer of 1 MiB, a write buffer of 1 MiB, and one commit's records in memory at a time. It then verifies the copy, and that verification, like `gologdb verify`, holds a byte for each page, an entry for each large value, and an entry for each key that the log changes. A backup is as large as the tree, the value files, and the log after the checkpoint (see [Backup](backup.md)).
+- A backup holds a read buffer of 1 MiB, a write buffer of 1 MiB, and one commit's records in memory at a time. It then verifies the copy, and that verification, like `diskey verify`, holds a byte for each page, an entry for each large value, and an entry for each key that the log changes. A backup is as large as the tree, the value files, and the log after the checkpoint (see [Backup](backup.md)).
 - The deleted-key table holds the newest 100,000 deletes, and a range condition scans at most 1,000,000 keys and table entries together, which are the limits of [Conditions on a Range](operations.md#conditions-on-a-range).
 - The store runs on systems that have `flock`, which `Open` takes from Go's `syscall` package.
 

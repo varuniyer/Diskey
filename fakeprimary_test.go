@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 // A scriptedPrimary accepts connections in a loop and serves each on its own goroutine. It answers the login, answers each

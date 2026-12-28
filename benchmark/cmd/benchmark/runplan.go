@@ -72,8 +72,8 @@ func runPlan(arguments []string) {
 	}
 	begin := func(store string) bool {
 		switch {
-		case store == "gologdb-tls":
-			runner.database, runner.properties = "gologdb", []string{"-p", "gologdb.address=" + server + ":" + gologdbPort, "-p", "gologdb.certificate_authority_file=" + authority, "-p", "gologdb.password_file=" + password}
+		case store == "diskey-tls":
+			runner.database, runner.properties = "diskey", []string{"-p", "diskey.address=" + server + ":" + diskeyPort, "-p", "diskey.certificate_authority_file=" + authority, "-p", "diskey.password_file=" + password}
 		case strings.HasPrefix(store, "valkey-"):
 			runner.database, runner.properties = "redis", []string{"-p", "redis.addr=" + server + ":" + valkeyPort, "-p", "redis.tls_ca=" + authority}
 		case store == "etcd":
@@ -88,7 +88,7 @@ func runPlan(arguments []string) {
 		return true
 	}
 
-	connection := []string{"-address", server + ":" + gologdbPort, "-certificate-authority-file", authority, "-password-file", password}
+	connection := []string{"-address", server + ":" + diskeyPort, "-certificate-authority-file", authority, "-password-file", password}
 	measure := func(standardError bool, mode ...string) {
 		runner.sayOutput(exec.Command(bench+"/bin/operation-benchmark", slices.Concat(mode, connection,
 			[]string{"-control-address", controlURL(server), "-seconds", environment("T2SECS", "15")})...), tag+" ", "", standardError)
@@ -142,9 +142,9 @@ func runPlan(arguments []string) {
 		case "sync":
 			for round := 1; round <= 5; round++ {
 				for _, mode := range []string{"asynchronous", "synchronous"} {
-					action := []string{"gologdb-tls"}
+					action := []string{"diskey-tls"}
 					if mode == "synchronous" {
-						action = append([]string{"gologdb-sync"}, replicas...)
+						action = append([]string{"diskey-sync"}, replicas...)
 					}
 					if !startStore(mode, "sync", action...) {
 						os.Exit(1)
@@ -155,12 +155,12 @@ func runPlan(arguments []string) {
 				}
 			}
 		case "operation-benchmark":
-			if _, err := control("start", "gologdb-tls"); err != nil {
+			if _, err := control("start", "diskey-tls"); err != nil {
 				os.Exit(1)
 			}
 			measure(false, "-mode", "load")
 			measure(true, "-variants", "extended,plain")
-			end("gologdb-tls")
+			end("diskey-tls")
 		}
 	}
 	runner.say("I " + tag + " run-plan done plan=" + plans + " " + store + " " + clock())

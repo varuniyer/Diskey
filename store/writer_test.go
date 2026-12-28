@@ -40,7 +40,7 @@ var writerOptions = Options{CacheBytes: 64 << 10, CheckpointBytes: 32 << 10, Log
 // It prints a line before and after its open and around each requested checkpoint.
 func writer(directory, backups string) {
 	var files fileSystem = disk{}
-	if os.Getenv("GOLOGDB_WRITER_SYNC_DOES_NOTHING") != "" {
+	if os.Getenv("DISKEY_WRITER_SYNC_DOES_NOTHING") != "" {
 		// A store whose sync does nothing is the control, which the power-cut tests must fail.
 		files = unsynced{files}
 	}
@@ -59,10 +59,10 @@ func writer(directory, backups string) {
 	last, _ := strconv.Atoi(found["seq"])
 	// A synchronous writer prints a commit only once the replica reported a sequence number that holds it.
 	var acknowledgments *Acknowledgments
-	if os.Getenv("GOLOGDB_SYNCHRONOUS") != "" {
+	if os.Getenv("DISKEY_SYNCHRONOUS") != "" {
 		acknowledgments = NewAcknowledgments(1, time.Hour, time.Now)
 	}
-	if replicaDirectory := os.Getenv("GOLOGDB_REPLICA_DIRECTORY"); replicaDirectory != "" {
+	if replicaDirectory := os.Getenv("DISKEY_REPLICA_DIRECTORY"); replicaDirectory != "" {
 		go replicateWriter(store, replicaDirectory, acknowledgments)
 	}
 	// The goroutine backs the store up every 20 to 120 ms and prints each backup that has returned. A backup's
@@ -71,7 +71,7 @@ func writer(directory, backups string) {
 	acknowledged.Store(int64(last))
 	// The control that skips the sync of backups leaves the store's own syncs in place.
 	var destination fileSystem = disk{}
-	if os.Getenv("GOLOGDB_BACKUP_SYNC_DOES_NOTHING") != "" {
+	if os.Getenv("DISKEY_BACKUP_SYNC_DOES_NOTHING") != "" {
 		destination = unsynced{destination}
 	}
 	// A backup directory that a power cut can remove would take its backups along, so each new directory is synced.
@@ -111,7 +111,7 @@ func writer(directory, backups string) {
 			os.Exit(3)
 		}
 		// The control acknowledges before the replica's report, which the synchronous test must fail.
-		if acknowledgments != nil && os.Getenv("GOLOGDB_ACKNOWLEDGE_BEFORE_REPLICA") == "" && !acknowledgments.Wait(uint64(i), time.Minute) {
+		if acknowledgments != nil && os.Getenv("DISKEY_ACKNOWLEDGE_BEFORE_REPLICA") == "" && !acknowledgments.Wait(uint64(i), time.Minute) {
 			fmt.Fprintln(os.Stderr, "The replica reported no sequence number that holds commit", i)
 			os.Exit(3)
 		}
@@ -137,7 +137,7 @@ func writer(directory, backups string) {
 // With acknowledgments, it reports that number after each pull.
 func replicateWriter(writer *Store, directory string, acknowledgments *Acknowledgments) {
 	var files fileSystem = disk{}
-	if os.Getenv("GOLOGDB_REPLICA_SYNC_DOES_NOTHING") != "" {
+	if os.Getenv("DISKEY_REPLICA_SYNC_DOES_NOTHING") != "" {
 		// A replica whose sync does nothing is the control, which the replica's power-cut test must fail.
 		files = unsynced{files}
 	}
@@ -189,9 +189,9 @@ func backupsOf(directory string) string { return directory + "-backups" }
 func startWriter(t *testing.T, directory string, replicaDirectory ...string) *writerRun {
 	running := &writerRun{starts: make(chan struct{}, 1), checkpoints: make(chan struct{}, 1), finishedQueue: make(chan struct{})}
 	running.command = exec.Command(os.Args[0], "-test.run=^$")
-	running.command.Env = append(os.Environ(), "GOLOGDB_WRITER_DIRECTORY="+directory, "GOLOGDB_BACKUP_DIRECTORY="+backupsOf(directory))
+	running.command.Env = append(os.Environ(), "DISKEY_WRITER_DIRECTORY="+directory, "DISKEY_BACKUP_DIRECTORY="+backupsOf(directory))
 	for _, location := range replicaDirectory {
-		running.command.Env = append(running.command.Env, "GOLOGDB_REPLICA_DIRECTORY="+location)
+		running.command.Env = append(running.command.Env, "DISKEY_REPLICA_DIRECTORY="+location)
 	}
 	running.command.Stderr = os.Stderr
 	output, err := running.command.StdoutPipe()

@@ -8,10 +8,10 @@ import (
 	"runtime/metrics"
 )
 
-// This file serves the Go runtime's memory counters and CPU times at GOLOGDB_DEBUG's address, so a run reads
+// This file serves the Go runtime's memory counters and CPU times at DISKEY_DEBUG's address, so a run reads
 // the bytes allocated and the collector's CPU time before and after a workload.
 func init() {
-	addr := os.Getenv("GOLOGDB_DEBUG")
+	addr := os.Getenv("DISKEY_DEBUG")
 	if addr == "" {
 		return
 	}

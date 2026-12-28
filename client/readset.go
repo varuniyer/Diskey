@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"iter"
 
-	"GoLogDB/caps"
+	"github.com/varuniyer/diskey/caps"
 )
 
 // ErrReadSetChanged is a read set's refusal: a recorded read changed, or the sequence number of one is below the

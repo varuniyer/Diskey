@@ -10,16 +10,16 @@ The replica logs how far it lags the primary once a minute. It reconnects after 
 
 ## Command Lines
 
-The primary admits replicas through the replication credential, whose hash `gologdb hash` prints (see [Credentials](credentials.md)):
+The primary admits replicas through the replication credential, whose hash `diskey hash` prints (see [Credentials](credentials.md)):
 
 ```
-gologdb -data-directory /var/lib/gologdb -admin-password-hash admin-password-hash -replication-password-hash replication-password-hash -replication-networks 192.0.2.0/24 -certificate certificate.pem -key key.pem -listen 192.0.2.1:7001
+diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash -replication-password-hash replication-password-hash -replication-networks 192.0.2.0/24 -certificate certificate.pem -key key.pem -listen 192.0.2.1:7001
 ```
 
 The replica runs on an empty directory that exists before it starts, and it reads the replication password from a file whose mode is 0600 or tighter, so the password stays out of the command line and the environment (see [Server](server.md) for the flags):
 
 ```
-gologdb -data-directory /var/lib/gologdb-replica -admin-password-hash admin-password-hash -replica-of 192.0.2.1:7001 -replica-password-file replication-password -replica-certificate-authority-file certificate.pem -listen 192.0.2.2:7001
+diskey -data-directory /var/lib/diskey-replica -admin-password-hash admin-password-hash -replica-of 192.0.2.1:7001 -replica-password-file replication-password -replica-certificate-authority-file certificate.pem -listen 192.0.2.2:7001
 ```
 
 With `-replica-synchronous` the replica sends operation 21 in place of operation 20, and it writes the state that the primary reports to `synchronous-state`.
@@ -35,8 +35,8 @@ The stream holds the last checkpoint and the log after it, so a holder of the re
 The primary answers a write after at least N replicas hold it when it runs with `-synchronous-replicas N`. A replica holds a write once its append returned, which means that the replica synced the commit's record and the marker after it. The replica reports that position in each stream request under operation 21 (see [Protocol](protocol.md)), which a replica sends under `-replica-synchronous`. Replicas that send operation 20 are copies that writes ignore.
 
 ```
-gologdb -data-directory /var/lib/gologdb -admin-password-hash admin-password-hash -replication-password-hash replication-password-hash -synchronous-replicas 1 -certificate certificate.pem -key key.pem -listen 192.0.2.1:7001
-gologdb -data-directory /var/lib/gologdb-replica -admin-password-hash admin-password-hash -replica-of 192.0.2.1:7001 -replica-password-file replication-password -replica-certificate-authority-file certificate.pem -replica-synchronous -listen 192.0.2.2:7001
+diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash -replication-password-hash replication-password-hash -synchronous-replicas 1 -certificate certificate.pem -key key.pem -listen 192.0.2.1:7001
+diskey -data-directory /var/lib/diskey-replica -admin-password-hash admin-password-hash -replica-of 192.0.2.1:7001 -replica-password-file replication-password -replica-certificate-authority-file certificate.pem -replica-synchronous -listen 192.0.2.2:7001
 ```
 
 The guarantee covers acknowledged writes: every write that the primary answered with OK is on at least N replicas when the answer leaves, and each replica holds it durably. A read on the primary returns the primary's committed state, which includes commits that the replicas have yet to confirm, and a failover keeps the acknowledged writes.
@@ -67,10 +67,10 @@ A replica that copies a checkpoint reports the sequence number of its old log un
 
 A replica's first start writes the file `role` into its data directory, and the file holds the text `follower`. A server started without `-replica-of` refuses a directory that holds the file, and a server started with `-replica-of` refuses a directory that holds files and no role file. A primary's directory therefore stays a primary's until an operator promotes it.
 
-`gologdb promote -data-directory DIRECTORY` removes the role file of a stopped replica, and the next start without `-replica-of` serves the directory as a primary:
+`diskey promote -data-directory DIRECTORY` removes the role file of a stopped replica, and the next start without `-replica-of` serves the directory as a primary:
 
 ```
-gologdb promote -data-directory /var/lib/gologdb-replica
+diskey promote -data-directory /var/lib/diskey-replica
 ```
 
 ## The Replica's Identity and State
@@ -81,7 +81,7 @@ A replica that counts for the primary's writes (see [Protocol](protocol.md), ope
 
 Promotion is manual. A promoted replica holds the primary's commits through its own sequence number, and every commit above that number is lost. The command prints that warning. A promoted server gives a lost commit's sequence number to another write, so a client's condition for a version can hold for a different value than the one it read, and a condition for a value holds only for the bytes that the client names.
 
-`gologdb promote` refuses a promotion in which an acknowledged write may be lost, and `-accept-loss` promotes anyway. It refuses without the old primary's sequence number, which `-primary-sequence S` or `-primary-data DIRECTORY` gives, the second by the number that `gologdb verify` prints for the directory, and it refuses a replica below that number. A replica that lost its connection cannot learn that the primary then committed without waiting for it, so its own files are not enough. The command also refuses when `synchronous-state` is missing, when the primary last reported the replica as behind or not counted, and when the primary's writes waited for no replica. When the primary counted more replicas than its writes waited for, `-other-sequences A,B` gives the other replicas' sequence numbers. The command then refuses when fewer than the difference were given or when one is above the replica's own (see [Choosing a Replica After the Primary Fails](#choosing-a-replica-after-the-primary-fails)).
+`diskey promote` refuses a promotion in which an acknowledged write may be lost, and `-accept-loss` promotes anyway. It refuses without the old primary's sequence number, which `-primary-sequence S` or `-primary-data DIRECTORY` gives, the second by the number that `diskey verify` prints for the directory, and it refuses a replica below that number. A replica that lost its connection cannot learn that the primary then committed without waiting for it, so its own files are not enough. The command also refuses when `synchronous-state` is missing, when the primary last reported the replica as behind or not counted, and when the primary's writes waited for no replica. When the primary counted more replicas than its writes waited for, `-other-sequences A,B` gives the other replicas' sequence numbers. The command then refuses when fewer than the difference were given or when one is above the replica's own (see [Choosing a Replica After the Primary Fails](#choosing-a-replica-after-the-primary-fails)).
 
 ## Two Primaries
 

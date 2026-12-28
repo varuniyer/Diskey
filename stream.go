@@ -5,7 +5,7 @@ import (
 	"math"
 	"time"
 
-	"GoLogDB/store"
+	"github.com/varuniyer/diskey/store"
 )
 
 // checkpointSegment is the segment that a request names to read the image of a checkpoint.

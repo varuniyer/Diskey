@@ -15,7 +15,7 @@ import (
 // after a pull from the stopped writer it must hold the writer's keys and sequence number.
 func replicaPowerRounds(t *testing.T, parent string, rounds int, synchronous bool, cut, restore func() error) {
 	if synchronous {
-		t.Setenv("GOLOGDB_SYNCHRONOUS", "1")
+		t.Setenv("DISKEY_SYNCHRONOUS", "1")
 	}
 	random := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 2))
 	// A directory of its own holds the replica, because an earlier test may have left a store of another history in parent.

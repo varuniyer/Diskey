@@ -54,7 +54,7 @@ type passwordCheck struct {
 func readPasswordHash(hash string) (*passwordCheck, error) {
 	parts := strings.Split(hash, "$")
 	if len(parts) != 4 || parts[0] != passwordHashName {
-		return nil, errors.New("A password hash is a line that \"gologdb hash\" printed.")
+		return nil, errors.New("A password hash is a line that \"diskey hash\" printed.")
 	}
 	iterations, err := strconv.Atoi(parts[1])
 	if err != nil {
