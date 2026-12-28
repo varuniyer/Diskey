@@ -90,6 +90,7 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 | Read of several keys | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Unchanged value left out | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Snapshot reads | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Watch | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ### Scans
 
@@ -123,6 +124,7 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 | Conflict check of reads | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | Delete of a range | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Write returns the previous value | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
+| Lists and sets | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
 
 ### Leases
 
@@ -137,6 +139,8 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 | --- | --- | --- | --- | --- | --- | --- |
 | A copy that follows writes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A write waits for the copy | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Automatic failover | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Sharding | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Credential limited to its own keys | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Data larger than memory | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ |
 | Prometheus metrics | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ |

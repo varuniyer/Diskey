@@ -1,6 +1,6 @@
 # Comparison
 
-This page holds the definitions, the sources, and the deployment facts behind the README's comparison table (see [README](../README.md)). The sources of the Snapshot reads and Prometheus metrics rows were read on 2026-12-28 UTC, and every other source below on 2026-12-21 UTC.
+This page holds the definitions, the sources, and the deployment facts behind the README's comparison table (see [README](../README.md)). The sources of the Snapshot reads, Watch, Lists and sets, Automatic failover, Sharding, and Prometheus metrics rows were read on 2026-12-28 UTC, and every other source below on 2026-12-21 UTC.
 
 ## Versions
 
@@ -23,6 +23,7 @@ A row is one fact. A cell is ✅ only when a primary source documents the fact a
 - Read of several keys means that one request reads several keys that the caller names, and the reply shows which of them lack a value.
 - Unchanged value left out means that a read names the version of the key that the client holds, and the reply omits the value while the key has that version.
 - Snapshot reads means that a client reads the store as it was at one moment through several requests, each answered before the next is sent.
+- Watch means that a client receives the later changes to keys or ranges that it names, without reading those keys again.
 
 ### Scans
 
@@ -50,6 +51,7 @@ A row is one fact. A cell is ✅ only when a primary source documents the fact a
 - Conflict check of reads means that a call of the store's API or of the store's own client package records what a transaction reads, and the store refuses the commit when a recorded key changed after it was read.
 - Delete of a range means that one request deletes the keys of a range or prefix that the caller names.
 - Write returns the previous value means that a write returns the value that it replaced, in its own reply. A store whose compare-and-swap alone returns it counts, and its Words column names the limit.
+- Lists and sets means that a value can be a list or a set, and one request changes an element of it.
 
 ### Leases
 
@@ -60,6 +62,8 @@ A row is one fact. A cell is ✅ only when a primary source documents the fact a
 
 - A copy that follows writes means that the server copies its data to other servers, whether or not a write waits for the copy. A copy that a write leaves unawaited may lag the primary by the commits it has yet to receive.
 - A write waits for the copy means that a documented setting or call holds a write's reply until other servers hold the write. The cell names the writes that the setting covers, and it states a failover's effect on them only when the source does.
+- Automatic failover means that a documented way of running the servers has another server take writes after one fails, without an operator.
+- Sharding means that a documented way of running the servers splits the keys across them, and each server takes writes for its own part.
 - Credential limited to its own keys means that the server limits a credential to a set of keys and refuses it every other key.
 - Data larger than memory means that a documented way of running the server lets its keys and values exceed the memory of the servers.
 - Prometheus metrics means that the server itself answers a request for its metrics in Prometheus's text format.
@@ -88,6 +92,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Read of several keys | ✅ | [Protocol](protocol.md), Multi-Get, Operation 2, one answer for each key |
 | Unchanged value left out | ✅ | [Protocol](protocol.md), Get, Operation 1, the version whose value the client holds |
 | Snapshot reads | ✅ | [Protocol](protocol.md), [Hold Snapshot](protocol.md#hold-snapshot-operation-14), Operation 14, until the age limit of [Limits](limits.md) |
+| Watch | ❌ | [Protocol](protocol.md), whose operations send no change unasked, apart from the log stream to a replica |
 | Range scan | ✅ | [Protocol](protocol.md), Range Scan, Operation 9, the start and end keys |
 | Scan without values | ✅ | [Protocol](protocol.md), Scan, flag 1 |
 | Scan limit | ✅ | [Protocol](protocol.md), Scan, the limit field |
@@ -106,10 +111,13 @@ The languages are the primary languages that GitHub reports for each repository.
 | Conflict check of reads | ✅ | [Python Client](python-client.md), Read Set, where the exit sends one transaction request that applies the writes only while every recorded read still holds, for keys and ranges |
 | Delete of a range | ✅ | [Protocol](protocol.md), Range Delete, Operation 10, the start and end keys, and one request deletes at most the cap of [Limits](limits.md) |
 | Write returns the previous value | ✅ | [Protocol](protocol.md), Put Returning Previous, Operation 12, and Delete Returning Previous, Operation 13, the previous value in the OK reply |
+| Lists and sets | ❌ | [Protocol](protocol.md#keys-and-versions), a value is arbitrary bytes |
 | Put with a time to live | ✅ | [Protocol](protocol.md), Lease, Operation 8, the duration |
 | Expiry instant in the reply | ✅ | [Protocol](protocol.md), Lease, Operation 8, the OK reply |
 | A copy that follows writes | ✅ | [Replication](replication.md), a replica copies the primary's log and may lag it |
 | A write waits for the copy | ✅ | [Replication](replication.md#synchronous-mode), `-synchronous-replicas`, which holds each write's reply until that many replicas hold the write |
+| Automatic failover | ❌ | [Replication](replication.md#promotion), "Promotion is manual" |
+| Sharding | ❌ | [Replication](replication.md), a replica holds a copy of the whole store |
 | Credential limited to its own keys | ✅ | [Credentials](credentials.md#projects), a project's credential reads and writes that project's keys alone |
 | Data larger than memory | ✅ | [Limits](limits.md#store), memory that stays bounded regardless of the number of keys, apart from the free list |
 | Prometheus metrics | ✅ | [Server](server.md#metrics), `-metrics-listen`, which turns the page on |
@@ -122,6 +130,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Read of several keys | ✅ | [rpc.proto L70](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L70) and [config.go L64](https://github.com/etcd-io/etcd/blob/v3.7.5/server/embed/config.go#L64) | `Txn` with a `request_range` for each key, at most 128 operations by default |
 | Unchanged value left out | ❌ | [rpc.proto L488](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L488) | `min_mod_revision` is documented as a filter of keys alone |
 | Snapshot reads | ✅ | [rpc.proto L463](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L463) | `RangeRequest.revision`, "the point-in-time of the key-value store to use for the range", until the revision is compacted |
+| Watch | ✅ | [rpc.proto L98](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L98) | `Watch` |
 | Range scan | ✅ | [rpc.proto L450](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L450) | `key` and `range_end` |
 | Scan without values | ✅ | [rpc.proto L482](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L482) | `keys_only` |
 | Scan limit | ✅ | [rpc.proto L462](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L462) | `limit` |
@@ -140,10 +149,13 @@ The languages are the primary languages that GitHub reports for each repository.
 | Conflict check of reads | ✅ | [stm.go L26](https://github.com/etcd-io/etcd/blob/v3.7.5/client/v3/concurrency/stm.go#L26) and [api.md L93](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/learning/api.md?plain=1#L93) | `concurrency.NewSTM` with "inserts the key in the txn's read set", and "the modification revision is used for detecting software transactional memory read set conflicts" |
 | Delete of a range | ✅ | [rpc.proto L552](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L552) | `DeleteRangeRequest` with `range_end` |
 | Write returns the previous value | ✅ | [rpc.proto L531](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L531) and [L564](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L564) | `PutRequest.prev_kv` and `DeleteRangeRequest.prev_kv`, "The previous key-value pair will be returned in the put response." |
+| Lists and sets | ❌ | [kv.proto L18](https://github.com/etcd-io/etcd/blob/v3.7.5/api/mvccpb/kv.proto#L18) | `value` is `bytes` |
 | Put with a time to live | ✅ | [rpc.proto L527](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L527) | `PutRequest.lease` attaches a lease that an earlier call grants with its time to live |
 | Expiry instant in the reply | ❌ | [rpc.proto L869](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L869) | `LeaseGrantRequest` returns a TTL in seconds |
 | A copy that follows writes | ✅ | [hardware page](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/op-guide/hardware.md?plain=1#L24) | "a majority of etcd cluster members must write every request" |
 | A write waits for the copy | ✅ | [faq.md L85](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/faq.md?plain=1#L85) and [api_guarantees.md L131](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/learning/api_guarantees.md?plain=1#L131) | "(n/2)+1 members, a majority, must agree on a proposal before it can be committed to the cluster", and an operation "is considered complete when it is committed through consensus" |
+| Automatic failover | ✅ | [failures.md L17](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/op-guide/failures.md?plain=1#L17) | "the etcd cluster automatically elects a new leader" |
+| Sharding | ❌ | [why.md L70](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/learning/why.md?plain=1#L70) | "it lacks data sharding" |
 | Credential limited to its own keys | ✅ | [rbac.md L98](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/op-guide/authentication/rbac.md?plain=1#L98) and [security.md L7](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/op-guide/security.md?plain=1#L7) | "Roles are granted access to a single key or a range of keys", once authentication is enabled, which is off by default |
 | Data larger than memory | ❌ | [faq.md L11](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/faq.md?plain=1#L11) | "designed to hold small amounts of data that can fit entirely in memory" |
 | Prometheus metrics | ✅ | [monitoring.md L50](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/op-guide/monitoring.md?plain=1#L50) | "Each etcd server exports metrics under the `/metrics` path on its client port" |
@@ -156,6 +168,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Read of several keys | ❌ | [api-python.rst L820](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L820) | `Transaction.get` takes one key |
 | Unchanged value left out | ❌ | [api-python.rst L820](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L820) | `Transaction.get` takes a key alone |
 | Snapshot reads | ✅ | [developer-guide.rst L373](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/developer-guide.rst#L373) and [L488](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/developer-guide.rst#L488) | "the reads in a transaction take place from an instantaneous snapshot of the database", in a transaction of at most five seconds |
+| Watch | ✅ | [developer-guide.rst L702](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/developer-guide.rst#L702) | "monitor one or more keys for updates", with watches |
 | Range scan | ✅ | [api-python.rst L835](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L835) | `get_range(begin, end)` |
 | Scan without values | ❌ | [api-c.rst L859](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-c.rst#L859) | `fdb_transaction_get_range` returns keys with their values |
 | Scan limit | ✅ | [api-python.rst L855](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L855) | `limit` |
@@ -174,10 +187,13 @@ The languages are the primary languages that GitHub reports for each repository.
 | Conflict check of reads | ✅ | [developer-guide.rst L373](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/developer-guide.rst#L373) | "no value read by a transaction has been modified by another transaction since the read occurred" |
 | Delete of a range | ✅ | [api-python.rst L940](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L940) | `clear_range_startswith` |
 | Write returns the previous value | ❌ | [api-python.rst L915](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L915) and [L922](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L922) | `Transaction.set` and `Transaction.clear` return immediately with no value |
+| Lists and sets | ❌ | [data-modeling.rst L74](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/data-modeling.rst#L74) | "both keys and values are simple byte strings" |
 | Put with a time to live | ❌ | [api-python.rst L915](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L915) | `Transaction.set` takes a key and a value |
 | Expiry instant in the reply | ❌ | [api-python.rst L915](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L915) | `Transaction.set` takes a key and a value |
 | A copy that follows writes | ✅ | [configuration.rst L416](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/configuration.rst#L416) | "FoundationDB replicates data to three machines" |
 | A write waits for the copy | ✅ | [configuration.rst L461](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/configuration.rst#L461) | "FoundationDB commits transactions to disk with the number of copies indicated by the redundancy mode before reporting them committed." |
+| Automatic failover | ✅ | [architecture.rst L297](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/architecture.rst#L297) | "a recovery process is performed to restore the transaction system" |
+| Sharding | ✅ | [architecture.rst L189](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/architecture.rst#L189) | "sharded storage servers" |
 | Credential limited to its own keys | ❌ | [known-limitations.rst L74](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/known-limitations.rst#L74) | "Anyone who can connect to a FoundationDB cluster can read and write every key in the database." |
 | Data larger than memory | ✅ | [configuration.rst L39](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/configuration.rst#L39) | "SSDs are required when storing data sets larger than memory", with an `ssd` storage engine, while the packaged single-server install uses the `memory` engine |
 | Prometheus metrics | ❌ | [special-keys.rst L33](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/special-keys.rst#L33) | the documented metrics are keys under `\xff\xff/metrics/` |
@@ -190,6 +206,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Read of several keys | ✅ | [kvrpcpb.proto L602](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L602) and [mod.rs L2295](https://github.com/tikv/tikv/blob/v8.5.8/src/storage/mod.rs#L2295) | `RawBatchGet` and `KvBatchGet` take the keys of one Region, and the reply omits a missing key |
 | Unchanged value left out | ❌ | [kvrpcpb.proto L26](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L26) and [kvrpcpb.proto L589](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L589) | `GetRequest` and `RawGetRequest` name a key to read, and the version in `GetRequest` is the timestamp of the snapshot |
 | Snapshot reads | ✅ | [kvrpcpb.proto L24](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L24) and [transactions page L27](https://github.com/tikv/website/blob/1578bc39bd256d4e894ce341a108be1647b9e14d/content/docs/dev/concepts/explore-tikv-features/distributed-transaction.md?plain=1#L27) | `GetRequest.version`, and "all reads made in a transaction will see a consistent snapshot of the database" |
+| Watch | ✅ | [cdcpb.proto L196](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/cdcpb.proto#L196) | `ChangeData.EventFeed` |
 | Range scan | ✅ | [kvrpcpb.proto L669](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L669) | `start_key` and `end_key` |
 | Scan without values | ✅ | [kvrpcpb.proto L669](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L669) | `key_only` |
 | Scan limit | ✅ | [kvrpcpb.proto L669](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L669) | `limit` |
@@ -208,10 +225,13 @@ The languages are the primary languages that GitHub reports for each repository.
 | Conflict check of reads | ❌ | [transactions page L28](https://github.com/tikv/website/blob/1578bc39bd256d4e894ce341a108be1647b9e14d/content/docs/dev/concepts/explore-tikv-features/distributed-transaction.md?plain=1#L28), [L86](https://github.com/tikv/website/blob/1578bc39bd256d4e894ce341a108be1647b9e14d/content/docs/dev/concepts/explore-tikv-features/distributed-transaction.md?plain=1#L86), and [kvrpcpb.proto](https://github.com/pingcap/kvproto/blob/07aa8c6/proto/kvrpcpb.proto#L1051) | "conflicting changes are detected as part of a transaction commit", and the `WriteConflict` error, so the documented check covers the updates that the transaction made |
 | Delete of a range | ✅ | [kvrpcpb.proto L686](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L686) | `RawDeleteRangeRequest` |
 | Write returns the previous value | ✅ | [kvrpcpb.proto L1482](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L1482) and [L1486](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L1486) | The raw API's compare-and-swap alone: `RawCASResponse.previous_value`, "The previous value regardless of whether the comparison is succeed." `RawPutResponse` (L622) and `RawDeleteResponse` (L652) hold an error alone |
+| Lists and sets | ❌ | [kvrpcpb.proto L41](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L41) | `value` is `bytes` |
 | Put with a time to live | ✅ | [TTL page L10](https://github.com/tikv/website/blob/1578bc39bd256d4e894ce341a108be1647b9e14d/content/docs/dev/concepts/explore-tikv-features/ttl.md?plain=1#L10) and [kvrpcpb.proto L613](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L613) | "TTL is a data clearing mechanism", and `RawPutRequest.ttl` |
 | Expiry instant in the reply | ❌ | [kvrpcpb.proto L1459](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L1459) | `RawGetKeyTTLResponse` returns a remaining `ttl` |
 | A copy that follows writes | ✅ | [README L22](https://github.com/tikv/tikv/blob/v8.5.8/README.md?plain=1#L22) | "the Raft consensus algorithm" |
 | A write waits for the copy | ✅ | [raft page L16](https://github.com/tikv/website/blob/1578bc39bd256d4e894ce341a108be1647b9e14d/content/deep-dive/consensus-algorithm/raft.md?plain=1#L16) | "All requests are then replicated to a quorum before being acted on, then confirmed with the requester." |
+| Automatic failover | ✅ | [README L22](https://github.com/tikv/tikv/blob/v8.5.8/README.md?plain=1#L22) | "the Raft consensus algorithm", which elects a new leader |
+| Sharding | ✅ | [README L22](https://github.com/tikv/tikv/blob/v8.5.8/README.md?plain=1#L22) | "auto-sharding" |
 | Credential limited to its own keys | ❌ | [security.md L95](https://github.com/tikv/website/blob/1578bc39bd256d4e894ce341a108be1647b9e14d/content/docs/dev/deploy/configure/security.md?plain=1#L95) | A client is limited by the common name of its certificate alone, which admits it to every key |
 | Data larger than memory | ✅ | [README L32](https://github.com/tikv/tikv/blob/v8.5.8/README.md?plain=1#L32) | "TiKV excels in horizontal scalability and can easily scale to 100+ TBs of data" |
 | Prometheus metrics | ✅ | [config-template.toml L193](https://github.com/tikv/tikv/blob/v8.5.8/etc/config-template.toml#L193) and [mod.rs L787](https://github.com/tikv/tikv/blob/v8.5.8/src/server/status_server/mod.rs#L787) | `status-addr`, whose server answers `GET /metrics` |
@@ -224,6 +244,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Read of several keys | ✅ | [TransactGetItems](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_TransactGetItems.html#DDB-TransactGetItems-response-Responses) | `TransactGetItems` reads at most 100 items, and the response for a missing item is null |
 | Unchanged value left out | ❌ | [GetItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_GetItem.html#API_GetItem_RequestSyntax) | `GetItem` takes the key, the attributes to return, and the consistency of the read |
 | Snapshot reads | ❌ | [Isolation levels](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html#transaction-isolation-table) and [Scan](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Scan.html) | `TransactGetItems` is one request, `Query` and `Scan` are read-committed, and "DynamoDB does not provide snapshot isolation for a scan operation" |
+| Watch | ✅ | [Streams](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html) | "DynamoDB Streams captures a time-ordered sequence of item-level modifications" |
 | Range scan | ✅ | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html#DDB-Query-request-KeyConditionExpression) | `BETWEEN :sortkeyval1 AND :sortkeyval2` on the sort key |
 | Scan without values | ✅ | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html#DDB-Query-request-ProjectionExpression) | `ProjectionExpression` naming the key attributes |
 | Scan limit | ❌ | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html#DDB-Query-request-Limit) | `Limit` is "the maximum number of items to evaluate (not necessarily the number of matching items)" |
@@ -242,10 +263,13 @@ The languages are the primary languages that GitHub reports for each repository.
 | Conflict check of reads | ❌ | [TransactWriteItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_TransactWriteItem.html) | `ConditionCheck` and each `ConditionExpression` test the current attributes of an item that the caller lists, and a read is a separate `TransactGetItems` call. The [optimistic locking page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBMapper.OptimisticLocking.html) states that "the application records the version number of that item" |
 | Delete of a range | ❌ | [DeleteItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_DeleteItem.html#DDB-DeleteItem-request-Key) | `DeleteItem` takes "all of the key attributes" of one item |
 | Write returns the previous value | ✅ | [PutItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_PutItem.html#DDB-PutItem-request-ReturnValues), [DeleteItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_DeleteItem.html#DDB-DeleteItem-request-ReturnValues), and [UpdateItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_UpdateItem.html#DDB-UpdateItem-request-ReturnValues) | `ReturnValues` with `ALL_OLD`: "If PutItem overwrote an attribute name-value pair, then the content of the old item is returned." |
+| Lists and sets | ✅ | [Data types](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.NamingRulesDataTypes.html) | list and set types |
 | Put with a time to live | ✅ | [TTL page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/howitworks-ttl.html) | "Each time an item is created or updated, you can compute the expiration time and save it in the TTL attribute." |
 | Expiry instant in the reply | ❌ | [PutItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_PutItem.html#DDB-PutItem-request-ReturnValues) | `ReturnValues` returns the old attributes alone |
 | A copy that follows writes | ✅ | [Introduction](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html) | "DynamoDB automatically replicates your data across three Availability Zones" |
 | A write waits for the copy | ✅ | [Read consistency page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html) | "With multi-Region strong consistency (MRSC), item changes are synchronously replicated to another Region before the write returns", which covers a global table that uses that mode |
+| Automatic failover | ✅ | [Partitions page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html) | storage "automatically replicated across multiple Availability Zones", which DynamoDB manages |
+| Sharding | ✅ | [Partitions page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html) | "DynamoDB allocates additional partitions to a table" |
 | Credential limited to its own keys | ✅ | [Conditions page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/specifying-conditions.html) | `dynamodb:LeadingKeys` in an IAM policy, which limits partition key values alone |
 | Data larger than memory | ✅ | [Partitions page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html) | A partition is storage "backed by solid state drives (SSDs)" |
 | Prometheus metrics | ❌ | [Metrics and dimensions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html) | "When you interact with DynamoDB, it sends metrics and dimensions to CloudWatch." |
@@ -258,6 +282,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Read of several keys | ✅ | [mget.md L2](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/commands/mget.md?plain=1#L2) and [cluster-spec.md L23](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/cluster-spec.md?plain=1#L23) | `MGET` returns `nil` for a missing key, and in a cluster its keys hash to one slot |
 | Unchanged value left out | ❌ | [get.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/get.json#L3) | `GET` takes the key alone |
 | Snapshot reads | ❌ | [transactions.md L68](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/transactions.md?plain=1#L68) | in a `MULTI` transaction each read replies `QUEUED`, and its result arrives with `EXEC` |
+| Watch | ✅ | [notifications.md L7](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/notifications.md?plain=1#L7) | keyspace notifications, off by default |
 | Range scan | ❌ | [scan.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/scan.json#L3) | `SCAN` takes a cursor, a pattern, a count, and a type, and iterates the key names |
 | Scan without values | ✅ | [scan.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/scan.json#L3) | "Iterates over the key names in the database." |
 | Scan limit | ❌ | [scan.md L86](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/commands/scan.md?plain=1#L86) | `COUNT` "is just a hint for the implementation" |
@@ -276,10 +301,13 @@ The languages are the primary languages that GitHub reports for each repository.
 | Conflict check of reads | ✅ | [transactions.md L202](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/transactions.md?plain=1#L202) | "If at least one watched key is modified before the `EXEC` command, the whole transaction aborts", under the heading "Optimistic locking using check-and-set" |
 | Delete of a range | ❌ | [del.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/del.json#L3) | `DEL` takes keys |
 | Write returns the previous value | ✅ | [set.json L133](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/set.json#L133), [getdel.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/getdel.json#L3), and [getset.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/getset.json#L3) | `SET` with `GET` (since 6.2.0), `GETDEL`, and `GETSET` |
+| Lists and sets | ✅ | [data-types.md L22](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/data-types.md?plain=1#L22) | "Lists are lists of strings", beside sets |
 | Put with a time to live | ✅ | [set.md L9](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/commands/set.md?plain=1#L9) | `EX` seconds and `PX` milliseconds |
 | Expiry instant in the reply | ❌ | [set.md L22](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/commands/set.md?plain=1#L22) | the reply is `OK`, the old value, or null |
 | A copy that follows writes | ✅ | [replication.md L14](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/replication.md?plain=1#L14) | "Valkey uses asynchronous replication" |
 | A write waits for the copy | ✅ | [wait.md L1](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/commands/wait.md?plain=1#L1) and [replication.md L21](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/replication.md?plain=1#L21) | `WAIT` "blocks the current client until all the previous write commands are successfully transferred and acknowledged by at least the specified number of replicas". The call covers the writes of its own connection and returns the number of replicas reached, and "acknowledged writes can still be lost during a failover" |
+| Automatic failover | ✅ | [sentinel.md L23](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/sentinel.md?plain=1#L23) | "Sentinel can start a failover process" |
+| Sharding | ✅ | [cluster-tutorial.md L15](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/cluster-tutorial.md?plain=1#L15) | "data is automatically sharded across multiple Valkey nodes" |
 | Credential limited to its own keys | ✅ | [acl.md L95](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/acl.md?plain=1#L95) and [acl.md L86](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/acl.md?plain=1#L86) | `~<pattern>` limits a user to the matching keys, and `-<command>` removes `SCAN` and `KEYS`, which return the names of all keys |
 | Data larger than memory | ❌ | [faq.md L33](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/faq.md?plain=1#L33) | "there are no plans to create an on disk backend for Valkey" |
 | Prometheus metrics | ❌ | [info.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/info.json#L3) | `INFO` returns the statistics, and a Prometheus exporter is a separate program |
