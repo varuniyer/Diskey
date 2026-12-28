@@ -28,8 +28,8 @@ func checkTotals(values map[string]string) error {
 	return nil
 }
 
-// TestConcurrentTransfersKeepTheSum requires the invariants at every committed read-only transaction and at the end.
-func TestConcurrentTransfersKeepTheSum(t *testing.T) {
+// TestConcurrentTransfersKeepTheTotal requires the invariants at every committed read-only transaction and at the end.
+func TestConcurrentTransfersKeepTheTotal(t *testing.T) {
 	const clients, writesOfEach = 16, 25
 	_, address := startServer(t, nil, keepLimits)
 	setup := newProject(t, address, nil, "one")
