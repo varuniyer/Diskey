@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -450,4 +451,52 @@ func TestClientsCertificateChecks(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A deadlineRecorder counts the deadlines that a client sets, and notes the time that each write has left.
+type deadlineRecorder struct {
+	net.Conn
+	deadline time.Time
+	set      int
+	left     []time.Duration
+}
+
+func (recorder *deadlineRecorder) SetDeadline(deadline time.Time) error {
+	recorder.deadline, recorder.set = deadline, recorder.set+1
+	return recorder.Conn.SetDeadline(deadline)
+}
+
+func (recorder *deadlineRecorder) Write(content []byte) (int, error) {
+	recorder.left = append(recorder.left, time.Until(recorder.deadline))
+	return recorder.Conn.Write(content)
+}
+
+func TestClientDeadlinesFollowTimeout(t *testing.T) {
+	_, address := startServer(t, nil, keepLimits)
+	var recorder *deadlineRecorder
+	connection, err := client.Dialer{Wrap: func(connection net.Conn) net.Conn {
+		recorder = &deadlineRecorder{Conn: connection}
+		return recorder
+	}}.Dial(address, "admin", adminPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { connection.Close() })
+	// A shorter Timeout and then a longer one each move the deadline.
+	for _, timeout := range []time.Duration{time.Minute, 10 * time.Second, time.Hour} {
+		connection.Timeout, recorder.set, recorder.left = timeout, 0, nil
+		for range 100 {
+			if _, err := connection.ListCredentials(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if recorder.set > 1 {
+			t.Fatalf("100 requests under the Timeout %v set %d deadlines", timeout, recorder.set)
+		}
+		for _, left := range recorder.left {
+			if left < timeout-time.Second || left > timeout+timeout/4 {
+				t.Fatalf("a write had %v left under the Timeout %v", left, timeout)
+			}
+		}
+	}
 }

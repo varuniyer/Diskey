@@ -68,6 +68,10 @@ const (
 // defaultTimeout is the Timeout of a new Client.
 const defaultTimeout = time.Minute
 
+// maxKeptFrameBytes caps the size of a request buffer that a Client keeps for the next request, so a large request's
+// buffer is released.
+const maxKeptFrameBytes = 64 << 10
+
 // A ServerError is a reply whose status is another one than OK or Refused, such as 9 from a replica.
 type ServerError struct {
 	Status byte
@@ -302,12 +306,15 @@ func (f *fields) groups() ([]Group, error) {
 	return found, f.err
 }
 
-// A Client is one connection that logs in with one credential. One goroutine uses it at a time. Timeout bounds
-// each write of requests and each read of a reply, and starts at one minute.
+// A Client is one connection that logs in with one credential. One goroutine uses it at a time. Timeout, which
+// starts at one minute, gives each write of requests and each read of a reply at least its length and at most a
+// quarter more.
 type Client struct {
-	Timeout    time.Duration
-	connection net.Conn
-	reader     *bufio.Reader
+	Timeout         time.Duration
+	connection      net.Conn
+	reader          *bufio.Reader
+	frames, getBody []byte
+	deadline        time.Time
 }
 
 // TLSConfiguration trusts the certificates of one PEM file alone.
@@ -361,12 +368,25 @@ func (d Dialer) Dial(address, name, password string) (*Client, error) {
 
 func (c *Client) Close() error { return c.connection.Close() }
 
-func (c *Client) setDeadline() error { return c.connection.SetDeadline(time.Now().Add(c.Timeout)) }
+// setDeadline keeps a deadline that still suits Timeout, because a move on each request costs much of a small
+// request's processor time.
+func (c *Client) setDeadline() error {
+	// time.Until reads the monotonic clock alone, where time.Now reads the wall clock too.
+	most := c.Timeout + c.Timeout/4
+	if left := time.Until(c.deadline); left >= c.Timeout && left <= most {
+		return nil
+	}
+	c.deadline = time.Now().Add(most)
+	return c.connection.SetDeadline(c.deadline)
+}
 
 func (c *Client) send(bodies ...[]byte) error {
-	var frames []byte
+	frames := c.frames[:0]
 	for _, body := range bodies {
 		frames = appendBytes(frames, body)
+	}
+	if cap(frames) <= maxKeptFrameBytes {
+		c.frames = frames
 	}
 	if err := c.setDeadline(); err != nil {
 		return err
@@ -380,11 +400,12 @@ func (c *Client) receive() (fields, error) {
 	if err := c.setDeadline(); err != nil {
 		return fields{}, err
 	}
-	var length [4]byte
-	if _, err := io.ReadFull(c.reader, length[:]); err != nil {
+	header, err := c.reader.Peek(4)
+	if err != nil {
 		return fields{}, fmt.Errorf("The server ended the connection: %w", err)
 	}
-	reply := make([]byte, binary.BigEndian.Uint32(length[:]))
+	reply := make([]byte, binary.BigEndian.Uint32(header))
+	c.reader.Discard(4)
 	if _, err := io.ReadFull(c.reader, reply); err != nil {
 		return fields{}, fmt.Errorf("The server ended the connection inside a reply: %w", err)
 	}
@@ -424,7 +445,11 @@ func (c *Client) number(body []byte) (uint64, error) {
 }
 
 func (c *Client) get(key []byte, flags byte, version uint64) (Entry, bool, error) {
-	reply, err := c.call(binary.BigEndian.AppendUint64(append(request(operationGet, key), flags), version))
+	body := binary.BigEndian.AppendUint64(append(appendBytes(append(c.getBody[:0], operationGet), key), flags), version)
+	if cap(body) <= maxKeptFrameBytes {
+		c.getBody = body
+	}
+	reply, err := c.call(body)
 	if err != nil || !reply.flag() {
 		return Entry{}, false, errors.Join(err, reply.err)
 	}
