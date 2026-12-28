@@ -397,7 +397,7 @@ func (store *Store) rotate(segment uint32) error {
 	}
 	store.reading.Lock()
 	ended := store.log
-	store.log, store.segment, store.size = opened, segment, 0
+	store.log, store.segment, store.size, store.segmentStart = opened, segment, 0, store.sequence
 	store.notify()
 	store.reading.Unlock()
 	if err := ended.Close(); err != nil {

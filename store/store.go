@@ -46,6 +46,7 @@ type Store struct {
 	checkpointError        error
 	deleted                *deletedKeys
 	segment                uint32
+	segmentStart           uint64
 	log                    file
 	size                   int64
 	chainedChecksum        uint32
@@ -245,7 +246,7 @@ func (store *Store) load() (err error) {
 		if err != nil {
 			return err
 		}
-		store.segment, store.log = segment, logFile
+		store.segment, store.log, store.segmentStart = segment, logFile, store.sequence
 		size, err := rewoundSize(logFile)
 		if err != nil {
 			return err

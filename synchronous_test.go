@@ -41,21 +41,26 @@ func startWaitingPrimary(t *testing.T, required int) (*server, string, *testClie
 // A scriptedReplica is a connection that logs in with the replication credential and reports the sequence numbers that
 // the test chooses, which stand for a replica's synced log.
 type scriptedReplica struct {
+	primary  *store.Store
 	client   *testClient
 	identity []byte
 }
 
-func newScriptedReplica(t *testing.T, address string, number byte) *scriptedReplica {
+func newScriptedReplica(t *testing.T, runningServer *server, address string, number byte) *scriptedReplica {
 	t.Helper()
 	identity := make([]byte, identityBytes)
 	identity[0] = number
-	return &scriptedReplica{client: login(t, address, nil, replicationName, replicationPassword), identity: identity}
+	return &scriptedReplica{primary: runningServer.store, client: login(t, address, nil, replicationName, replicationPassword), identity: identity}
 }
 
-// report sends operation 21 at the log's start, so the primary answers at once, and returns the reply's three fields.
+// report sends operation 21 at the end of the primary's log and returns the reply's three fields.
 func (scripted *scriptedReplica) report(t *testing.T, sequence uint64) (state byte, required, counted uint32) {
 	t.Helper()
-	reply := scripted.client.must(t, statusOK, synchronousStreamRequest(0, 0, nil, scripted.identity, sequence))
+	position, err := scripted.primary.LogPosition()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := scripted.client.must(t, statusOK, synchronousStreamRequest(position.Segment, uint64(position.Size), position.Tail, scripted.identity, sequence))
 	reply.byte()
 	reply.uint32()
 	reply.uint64()
@@ -107,12 +112,30 @@ func TestAReplicaWhosePositionDivergedDoesNotCountForAWrite(t *testing.T) {
 		"a sequence number above the primary's": {0, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, address, client := startWaitingPrimary(t, 1)
-			diverged := newScriptedReplica(t, address, 1)
+			runningServer, address, client := startWaitingPrimary(t, 1)
+			diverged := newScriptedReplica(t, runningServer, address, 1)
 			diverged.client.must(t, statusOK, synchronousStreamRequest(0, position.offset, position.tail, diverged.identity, 1<<40))
 			client.must(t, statusTooFewReplicas, putRequest("k", "v"))
 		})
 	}
+}
+
+func TestAReportFromASegmentsStartCountsOnlyWithTheSegmentsFirstSequence(t *testing.T) {
+	runningServer, address := startPrimary(t, nil, synchronousLimits)
+	client := newProject(t, address, nil, "one")
+	client.must(t, statusOK, putRequest("seed", "1"))
+	if err := runningServer.store.Checkpoint(); err != nil {
+		t.Fatal(err)
+	}
+	client.must(t, statusOK, putRequest("after", "2"))
+	runningServer.waitForReplicas(1)
+	position, err := runningServer.store.LogPosition()
+	if err != nil {
+		t.Fatal(err)
+	}
+	diverged := newScriptedReplica(t, runningServer, address, 1)
+	diverged.client.must(t, statusOK, synchronousStreamRequest(position.Segment, 0, nil, diverged.identity, position.Sequence))
+	client.must(t, statusTooFewReplicas, putRequest("k", "v"))
 }
 
 func TestWritesGetTooFewReplicasWhileNoReplicaIsUpToDate(t *testing.T) {
@@ -131,7 +154,7 @@ func TestWritesGetTooFewReplicasWhileNoReplicaIsUpToDate(t *testing.T) {
 	plain.must(t, statusOK, streamRequest(0, 0, nil))
 	client.must(t, statusTooFewReplicas, putRequest("k", "v"))
 	// A replica below the primary's sequence is behind, and the primary refuses until it reaches that sequence.
-	scripted := newScriptedReplica(t, address, 1)
+	scripted := newScriptedReplica(t, runningServer, address, 1)
 	if state, required, counted := scripted.report(t, 0); state != 1 || required != 1 || counted != 0 {
 		t.Fatalf("a replica at 0 of %d reports state %d, %d required, %d counted", before, state, required, counted)
 	}
@@ -143,7 +166,7 @@ func TestWritesGetTooFewReplicasWhileNoReplicaIsUpToDate(t *testing.T) {
 
 func TestAWriteAnswersOKOnlyAfterTheReplicaReportsItsSequence(t *testing.T) {
 	runningServer, address, _ := startWaitingPrimary(t, 1)
-	scripted := newScriptedReplica(t, address, 1)
+	scripted := newScriptedReplica(t, runningServer, address, 1)
 	scripted.report(t, committedSequence(runningServer))
 	replies := callAsync(t, address, putRequest("k", "v"))
 	if reply, answered := receiveWithin(t, replies, testTimeout/3); answered {
@@ -164,7 +187,7 @@ func TestAWriteAnswersOKOnlyAfterTheReplicaReportsItsSequence(t *testing.T) {
 
 func TestAWriteTheReplicaLeavesUnconfirmedAnswersUnconfirmedAndStaysCommitted(t *testing.T) {
 	runningServer, address, client := startWaitingPrimary(t, 1)
-	scripted := newScriptedReplica(t, address, 1)
+	scripted := newScriptedReplica(t, runningServer, address, 1)
 	scripted.report(t, committedSequence(runningServer))
 	started := time.Now()
 	reply := client.must(t, statusUnconfirmed, putRequest("k", "v"))
@@ -187,7 +210,7 @@ func TestAWriteTheReplicaLeavesUnconfirmedAnswersUnconfirmedAndStaysCommitted(t 
 
 func TestARefusedTransactionDoesNotWaitForReplicas(t *testing.T) {
 	runningServer, address, client := startWaitingPrimary(t, 1)
-	scripted := newScriptedReplica(t, address, 1)
+	scripted := newScriptedReplica(t, runningServer, address, 1)
 	scripted.report(t, committedSequence(runningServer))
 	started := time.Now()
 	client.must(t, statusRefused, transactionRequest([]condition{{key: []byte("seed"), version: 999}}, []effect{{operation: effectPut, key: []byte("k"), value: []byte("v")}}))
@@ -198,10 +221,10 @@ func TestARefusedTransactionDoesNotWaitForReplicas(t *testing.T) {
 
 func TestWritesWaitForEachRequiredReplicaAndCountOneIdentityOnce(t *testing.T) {
 	runningServer, address, client := startWaitingPrimary(t, 2)
-	first, second := newScriptedReplica(t, address, 1), newScriptedReplica(t, address, 2)
+	first, second := newScriptedReplica(t, runningServer, address, 1), newScriptedReplica(t, runningServer, address, 2)
 	first.report(t, committedSequence(runningServer))
 	// The same identity on a second connection is one replica.
-	sameIdentity := &scriptedReplica{client: login(t, address, nil, replicationName, replicationPassword), identity: first.identity}
+	sameIdentity := &scriptedReplica{primary: runningServer.store, client: login(t, address, nil, replicationName, replicationPassword), identity: first.identity}
 	sameIdentity.report(t, committedSequence(runningServer))
 	client.must(t, statusTooFewReplicas, putRequest("k", "v"))
 	second.report(t, committedSequence(runningServer))
@@ -223,7 +246,7 @@ func TestWritesWaitForEachRequiredReplicaAndCountOneIdentityOnce(t *testing.T) {
 
 func TestAnEndedConnectionRemovesItsReplicaAtOnce(t *testing.T) {
 	runningServer, address, client := startWaitingPrimary(t, 1)
-	scripted := newScriptedReplica(t, address, 1)
+	scripted := newScriptedReplica(t, runningServer, address, 1)
 	scripted.report(t, committedSequence(runningServer))
 	scripted.client.socket.Close()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
@@ -274,8 +297,8 @@ func TestARealSynchronousReplicaHoldsEveryWriteThatWasAcknowledged(t *testing.T)
 }
 
 func TestAPrimaryWithoutSynchronousReplicasAnswersZerosToOperation21(t *testing.T) {
-	_, address := startPrimary(t, nil, keepLimits)
-	scripted := newScriptedReplica(t, address, 1)
+	runningServer, address := startPrimary(t, nil, keepLimits)
+	scripted := newScriptedReplica(t, runningServer, address, 1)
 	if state, required, counted := scripted.report(t, 7); state != 0 || required != 0 || counted != 0 {
 		t.Fatalf("the fields are %d, %d, %d", state, required, counted)
 	}

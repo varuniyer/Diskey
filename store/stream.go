@@ -66,6 +66,14 @@ func (store *Store) LogPosition() (LogPosition, error) {
 	return position, err
 }
 
+// SegmentStart returns the sequence number at the start of segment, and current is false for every segment
+// but the one that commits go to.
+func (store *Store) SegmentStart(segment uint32) (sequence uint64, current bool) {
+	store.reading.RLock()
+	defer store.reading.RUnlock()
+	return store.segmentStart, segment == store.segment
+}
+
 // ReadLog returns whole records after offset of a segment, at most most bytes unless the first record is longer, and none
 // past the last acknowledged commit. The 12 bytes before the offset must match this log, which shows that the caller holds
 // a prefix of it. A position at the end of an earlier segment continues at the start of the next.

@@ -29,7 +29,9 @@ func (server *server) stream(incomingRequest *request, connectedReplica *replica
 		// Only a read of the log checks the position against this history. Another request, or a number above
 		// the primary's, counts the replica as holding the commits through 0, which every log holds.
 		storedSequence := incomingRequest.storedSequence
-		if incomingRequest.segment == checkpointSegment || read.State != store.LogData || storedSequence > read.Sequence {
+		start, current := server.store.SegmentStart(incomingRequest.segment)
+		atStart := incomingRequest.offset == 0 && (!current || storedSequence != start)
+		if incomingRequest.segment == checkpointSegment || read.State != store.LogData || storedSequence > read.Sequence || atStart {
 			storedSequence = 0
 		}
 		state = acknowledgments.Report(store.ReplicaIdentity(incomingRequest.identity), connectedReplica.connection, storedSequence, committed)
