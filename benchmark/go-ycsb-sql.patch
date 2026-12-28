@@ -1,0 +1,251 @@
+diff --git a/cmd/go-ycsb/main.go b/cmd/go-ycsb/main.go
+index 819bf09..ca65497 100644
+--- a/cmd/go-ycsb/main.go
++++ b/cmd/go-ycsb/main.go
+@@ -47,6 +47,10 @@ import (
+ 	_ "github.com/pingcap/go-ycsb/db/redis"
+ 	// Register boltdb database
+ 	_ "github.com/pingcap/go-ycsb/db/boltdb"
++	// Register PostgreSQL database
++	_ "github.com/pingcap/go-ycsb/db/pg"
++	// Register sqlite database
++	_ "github.com/pingcap/go-ycsb/db/sqlite"
+ 	// Register etcd
+ 	_ "github.com/pingcap/go-ycsb/db/etcd"
+ )
+diff --git a/db/pg/db.go b/db/pg/db.go
+index 81a4a0b..4335e4f 100644
+--- a/db/pg/db.go
++++ b/db/pg/db.go
+@@ -31,12 +31,13 @@ import (
+ 
+ // pg properties
+ const (
+-	pgHost     = "pg.host"
+-	pgPort     = "pg.port"
+-	pgUser     = "pg.user"
+-	pgPassword = "pg.password"
+-	pgDBName   = "pg.db"
+-	pdSSLMode  = "pg.sslmode"
++	pgHost        = "pg.host"
++	pgPort        = "pg.port"
++	pgUser        = "pg.user"
++	pgPassword    = "pg.password"
++	pgDBName      = "pg.db"
++	pgSSLRootCert = "pg.sslrootcert"
++	pdSSLMode     = "pg.sslmode"
+ 	// TODO: support batch and auto commit
+ )
+ 
+@@ -76,6 +77,9 @@ func (c pgCreator) Create(p *properties.Properties) (ycsb.DB, error) {
+ 	sslMode := p.GetString(pdSSLMode, "disable")
+ 
+ 	dsn := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=%s", user, password, host, port, dbName, sslMode)
++	if sslRootCert := p.GetString(pgSSLRootCert, ""); sslRootCert != "" {
++		dsn += "&sslrootcert=" + sslRootCert
++	}
+ 	var err error
+ 	db, err := sql.Open("postgres", dsn)
+ 	if err != nil {
+@@ -261,9 +265,9 @@ func (db *pgDB) Read(ctx context.Context, table string, key string, fields []str
+ func (db *pgDB) Scan(ctx context.Context, table string, startKey string, count int, fields []string) ([]map[string][]byte, error) {
+ 	var query string
+ 	if len(fields) == 0 {
+-		query = fmt.Sprintf(`SELECT * FROM %s WHERE YCSB_KEY >= $1 LIMIT $2`, table)
++		query = fmt.Sprintf(`SELECT * FROM %s WHERE YCSB_KEY >= $1 ORDER BY YCSB_KEY LIMIT $2`, table)
+ 	} else {
+-		query = fmt.Sprintf(`SELECT %s FROM %s WHERE YCSB_KEY >= $1 LIMIT $2`, strings.Join(fields, ","), table)
++		query = fmt.Sprintf(`SELECT %s FROM %s WHERE YCSB_KEY >= $1 ORDER BY YCSB_KEY LIMIT $2`, strings.Join(fields, ","), table)
+ 	}
+ 
+ 	rows, err := db.queryRows(ctx, query, count, startKey, count)
+diff --git a/db/sqlite/db.go b/db/sqlite/db.go
+index 0e06ab4..086e859 100644
+--- a/db/sqlite/db.go
++++ b/db/sqlite/db.go
+@@ -23,6 +23,7 @@ import (
+ 	"net/url"
+ 	"os"
+ 	"strings"
++	"sync"
+ 	"time"
+ 
+ 	"github.com/pingcap/go-ycsb/pkg/prop"
+@@ -49,6 +50,9 @@ const (
+ type sqliteCreator struct {
+ }
+ 
++// A sqliteDB holds writeLock across each write outside a transaction.
++// The lock is for speed alone, since SQLite's own lock keeps the writes correct: a write that finds
++// SQLite's lock taken sleeps in the busy handler.
+ type sqliteDB struct {
+ 	p          *properties.Properties
+ 	db         *sql.DB
+@@ -57,6 +59,9 @@ type sqliteDB struct {
+ 	backoffMs  int
+ 
+ 	bufPool *util.BufPool
++
++	statements sync.Map
++	writeLock  sync.Mutex
+ }
+ 
+ func (c sqliteCreator) Create(p *properties.Properties) (ycsb.DB, error) {
+@@ -71,14 +76,16 @@ func (c sqliteCreator) Create(p *properties.Properties) (ycsb.DB, error) {
+ 
+ 	mode := p.GetString(sqliteMode, "rwc")
+ 	journalMode := p.GetString(sqliteJournalMode, "WAL")
+-	cache := p.GetString(sqliteCache, "shared")
+-	maxOpenConns := p.GetInt(sqliteMaxOpenConns, 1)
+-	maxIdleConns := p.GetInt(sqliteMaxIdleConns, 2)
++	cache := p.GetString(sqliteCache, "private")
++	maxOpenConns := p.GetInt(sqliteMaxOpenConns, int(p.GetInt64(prop.ThreadCount, prop.ThreadCountDefault)))
++	maxIdleConns := p.GetInt(sqliteMaxIdleConns, maxOpenConns)
+ 
+ 	v := url.Values{}
+ 	v.Set("cache", cache)
+ 	v.Set("mode", mode)
+ 	v.Set("_journal_mode", journalMode)
++	v.Set("_synchronous", "FULL")
++	v.Set("_busy_timeout", "60000")
+ 	dsn := fmt.Sprintf("file:%s?%s", dbPath, v.Encode())
+ 	var err error
+ 	db, err := sql.Open("sqlite3", dsn)
+@@ -167,12 +175,49 @@ func (db *sqliteDB) optimisticTx(ctx context.Context, f func(tx *sql.Tx) error)
+ 	}
+ }
+ 
++func (db *sqliteDB) statement(ctx context.Context, query string) (*sql.Stmt, error) {
++	if prepared, ok := db.statements.Load(query); ok {
++		return prepared.(*sql.Stmt), nil
++	}
++	prepared, err := db.db.PrepareContext(ctx, query)
++	if err != nil {
++		return nil, err
++	}
++	kept, loaded := db.statements.LoadOrStore(query, prepared)
++	if loaded {
++		prepared.Close()
++	}
++	return kept.(*sql.Stmt), nil
++}
++
++func (db *sqliteDB) exec(ctx context.Context, tx *sql.Tx, query string, args ...interface{}) error {
++	if tx == nil {
++		prepared, err := db.statement(ctx, query)
++		if err != nil {
++			return err
++		}
++		db.writeLock.Lock()
++		defer db.writeLock.Unlock()
++		_, err = prepared.ExecContext(ctx, args...)
++		return err
++	}
++	_, err := tx.ExecContext(ctx, query, args...)
++	return err
++}
++
+ func (db *sqliteDB) doQueryRows(ctx context.Context, tx *sql.Tx, query string, count int, args ...interface{}) ([]map[string][]byte, error) {
+ 	if db.verbose {
+ 		fmt.Printf("%s %v\n", query, args)
+ 	}
+ 
+-	rows, err := tx.QueryContext(ctx, query, args...)
++	prepared, err := db.statement(ctx, query)
++	if err != nil {
++		return nil, err
++	}
++	if tx != nil {
++		prepared = tx.StmtContext(ctx, prepared)
++	}
++	rows, err := prepared.QueryContext(ctx, args...)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+@@ -225,21 +271,15 @@ func (db *sqliteDB) doRead(ctx context.Context, tx *sql.Tx, table string, key st
+ }
+ 
+ func (db *sqliteDB) Read(ctx context.Context, table string, key string, fields []string) (map[string][]byte, error) {
+-	var output map[string][]byte
+-	err := db.optimisticTx(ctx, func(tx *sql.Tx) error {
+-		res, err := db.doRead(ctx, tx, table, key, fields)
+-		output = res
+-		return err
+-	})
+-	return output, err
++	return db.doRead(ctx, nil, table, key, fields)
+ }
+ 
+ func (db *sqliteDB) doScan(ctx context.Context, tx *sql.Tx, table string, startKey string, count int, fields []string) ([]map[string][]byte, error) {
+ 	var query string
+ 	if len(fields) == 0 {
+-		query = fmt.Sprintf(`SELECT * FROM %s WHERE YCSB_KEY >= ? LIMIT ?`, table)
++		query = fmt.Sprintf(`SELECT * FROM %s WHERE YCSB_KEY >= ? ORDER BY YCSB_KEY LIMIT ?`, table)
+ 	} else {
+-		query = fmt.Sprintf(`SELECT %s FROM %s WHERE YCSB_KEY >= ? LIMIT ?`, strings.Join(fields, ","), table)
++		query = fmt.Sprintf(`SELECT %s FROM %s WHERE YCSB_KEY >= ? ORDER BY YCSB_KEY LIMIT ?`, strings.Join(fields, ","), table)
+ 	}
+ 
+ 	rows, err := db.doQueryRows(ctx, tx, query, count, startKey, count)
+@@ -248,13 +288,7 @@ func (db *sqliteDB) doScan(ctx context.Context, tx *sql.Tx, table string, startK
+ }
+ 
+ func (db *sqliteDB) Scan(ctx context.Context, table string, startKey string, count int, fields []string) ([]map[string][]byte, error) {
+-	var output []map[string][]byte
+-	err := db.optimisticTx(ctx, func(tx *sql.Tx) error {
+-		res, err := db.doScan(ctx, tx, table, startKey, count, fields)
+-		output = res
+-		return err
+-	})
+-	return output, err
++	return db.doScan(ctx, nil, table, startKey, count, fields)
+ }
+ 
+ func (db *sqliteDB) doUpdate(ctx context.Context, tx *sql.Tx, table string, key string, values map[string][]byte) error {
+@@ -284,14 +318,11 @@ func (db *sqliteDB) doUpdate(ctx context.Context, tx *sql.Tx, table string, key
+ 
+ 	args = append(args, key)
+ 
+-	_, err := tx.ExecContext(ctx, buf.String(), args...)
+-	return err
++	return db.exec(ctx, tx, buf.String(), args...)
+ }
+ 
+ func (db *sqliteDB) Update(ctx context.Context, table string, key string, values map[string][]byte) error {
+-	return db.optimisticTx(ctx, func(tx *sql.Tx) error {
+-		return db.doUpdate(ctx, tx, table, key, values)
+-	})
++	return db.doUpdate(ctx, nil, table, key, values)
+ }
+ 
+ func (db *sqliteDB) doInsert(ctx context.Context, tx *sql.Tx, table string, key string, values map[string][]byte) error {
+@@ -321,7 +352,7 @@ func (db *sqliteDB) doInsert(ctx context.Context, tx *sql.Tx, table string, key
+ 
+ 	buf.WriteByte(')')
+ 
+-	_, err := tx.ExecContext(ctx, buf.String(), args...)
++	err := db.exec(ctx, tx, buf.String(), args...)
+ 	if err != nil && db.verbose {
+ 		fmt.Printf("error(doInsert): %s: %+v\n", buf.String(), err)
+ 	}
+@@ -329,17 +360,16 @@ func (db *sqliteDB) doInsert(ctx context.Context, tx *sql.Tx, table string, key
+ }
+ 
+ func (db *sqliteDB) Insert(ctx context.Context, table string, key string, values map[string][]byte) error {
+-	return db.optimisticTx(ctx, func(tx *sql.Tx) error { return db.doInsert(ctx, tx, table, key, values) })
++	return db.doInsert(ctx, nil, table, key, values)
+ }
+ 
+ func (db *sqliteDB) doDelete(ctx context.Context, tx *sql.Tx, table string, key string) error {
+ 	query := fmt.Sprintf(`DELETE FROM %s WHERE YCSB_KEY = ?`, table)
+-	_, err := tx.ExecContext(ctx, query, key)
+-	return err
++	return db.exec(ctx, tx, query, key)
+ }
+ 
+ func (db *sqliteDB) Delete(ctx context.Context, table string, key string) error {
+-	return db.optimisticTx(ctx, func(tx *sql.Tx) error { return db.doDelete(ctx, tx, table, key) })
++	return db.doDelete(ctx, nil, table, key)
+ }
+ 
+ func (db *sqliteDB) BatchInsert(ctx context.Context, table string, keys []string, values []map[string][]byte) error {

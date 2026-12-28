@@ -27,13 +27,15 @@ var loopbackDesigns = map[string]loopbackDesign{
 }
 
 // loopbackServers are the network stores, each with a part of the command line of its server.
-var loopbackServers = []struct{ store, process string }{{"diskey-tls", "diskey"}, {"etcd", "etcd"}, {"valkey-always", "valkey-server"}}
+var loopbackServers = []struct{ store, process string }{{"diskey-tls", "diskey"}, {"etcd", "etcd"}, {"valkey-always", "valkey-server"}, {"postgresql-tls", "postgres"}}
 
 // rotated returns the items starting at index, so that each instance runs them in another order.
 func rotated[T any](items []T, index int) []T {
 	start := index % len(items)
 	return slices.Concat(items[start:], items[:start])
 }
+
+func unitGroup(unit string) string { return "/sys/fs/cgroup/system.slice/" + unit }
 
 // loopback runs a design on a prepared server instance, with each load generator on the same instance:
 // benchmark loopback INDEX DESIGN. It leaves its results in the control endpoint's directory and ends with the
@@ -58,7 +60,6 @@ func loopback(arguments []string) {
 	// The stores that the control endpoint starts stay in its cgroup.
 	must("systemctl", append([]string{"set-property", "--runtime", "bench-server-control-endpoint.service"}, cgroupProperties...)...)
 
-	unitGroup := func(unit string) string { return "/sys/fs/cgroup/system.slice/" + unit }
 	observe := func(unit, pattern string) {
 		group := unitGroup(unit)
 		var processes []string
@@ -135,4 +136,5 @@ func loopback(arguments []string) {
 		}
 	}
 	writeLine(results+"/loopback.done", os.O_TRUNC, "done")
+	writeLine(terminal, os.O_TRUNC, "YB The loopback run of instance "+strconv.Itoa(index)+" is done.")
 }

@@ -78,6 +78,8 @@ func runPlan(arguments []string) {
 			runner.database, runner.properties = "redis", []string{"-p", "redis.addr=" + server + ":" + valkeyPort, "-p", "redis.tls_ca=" + authority}
 		case store == "etcd":
 			runner.database, runner.properties = "etcd", []string{"-p", "etcd.endpoints=https://" + server + ":" + etcdPort, "-p", "etcd.cacert_file=" + authority, "-p", "etcd.cert_file=" + certificate, "-p", "etcd.key_file=" + key}
+		case store == "postgresql-tls":
+			runner.database, runner.properties = "pg", []string{"-p", "pg.host=" + server, "-p", "pg.port=" + postgresqlPort, "-p", "pg.user=" + postgresqlRole, "-p", "pg.password=" + postgresqlPassword(readValue(password)), "-p", "pg.db=" + postgresqlDatabase, "-p", "pg.sslmode=verify-full", "-p", "pg.sslrootcert=" + authority}
 		}
 		if !startStore(store, store, store) {
 			return false

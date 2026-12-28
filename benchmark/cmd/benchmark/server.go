@@ -131,6 +131,7 @@ var inProcessStores = map[string][]string{
 	"badger":      {"-p", "badger.dir=" + data + "/badger", "-p", "badger.sync_writes=true"},
 	"diskeystore": {"-p", "diskeystore.dir=" + data + "/store"},
 	"pebble":      {"-p", "pebble.dir=" + data + "/pebble"},
+	"sqlite":      {"-p", "sqlite.db=" + data + "/sqlite.db"},
 }
 
 // serverAction runs one named action on a server instance, which the control endpoint or prepareInstance asks for.
@@ -196,6 +197,40 @@ func serverAction(arguments []string) {
 			launch(bench+"/bin/etcd", "--data-dir", data, "--cert-file", bench+"/server.pem", "--key-file", bench+"/server.key", "--listen-client-urls", "https://0.0.0.0:"+etcdPort,
 				"--advertise-client-urls", "https://"+readValue(bench+"/ip")+":"+etcdPort, "--quota-backend-bytes", "8589934592", "--log-level", "warn")
 			awaitPort(etcdPort)
+		case "postgresql-tls":
+			// setpriv runs the server as the user postgres, because PostgreSQL refuses to run as root.
+			must := func(name string, arguments ...string) {
+				if err := run(name, arguments...); err != nil {
+					fail(err)
+				}
+			}
+			directory := data + "/postgresql"
+			makeDirectories(directory)
+			must("cp", bench+"/server.pem", bench+"/server.key", directory+"/")
+			password := postgresqlPassword(readValue(bench + "/pub/projpw"))
+			passwordFile := directory + "/password"
+			if err := os.WriteFile(passwordFile, []byte(password+"\n"), 0o600); err != nil {
+				fail(err)
+			}
+			must("chown", "-R", "postgres:postgres", directory)
+			as := []string{"--reuid=postgres", "--regid=postgres", "--clear-groups"}
+			cluster := directory + "/cluster"
+			must("setpriv", append(as, "initdb", "-D", cluster, "-U", postgresqlRole, "--auth=scram-sha-256", "--pwfile="+passwordFile)...)
+			// shared_buffers takes a quarter of the memory limit of the server's cgroup, and 1 GiB without a limit.
+			sharedKiB := int64(1 << 20)
+			if limit, err := strconv.ParseInt(readValue(unitGroup("bench-server-control-endpoint.service")+"/memory.max"), 10, 64); err == nil {
+				sharedKiB = limit / 4096
+			}
+			launch("setpriv", append(as, "postgres", "-D", cluster, "-p", postgresqlPort,
+				"-c", "listen_addresses=127.0.0.1", "-c", "unix_socket_directories=", "-c", "ssl=on",
+				"-c", "ssl_cert_file="+directory+"/server.pem", "-c", "ssl_key_file="+directory+"/server.key",
+				"-c", "max_connections=200", "-c", "shared_buffers="+strconv.FormatInt(sharedKiB, 10)+"kB")...)
+			awaitPort(postgresqlPort)
+			create := command("psql", "-q", "-h", "127.0.0.1", "-p", postgresqlPort, "-U", postgresqlRole, "-d", "postgres", "-c", "CREATE DATABASE "+postgresqlDatabase)
+			create.Env = append(os.Environ(), "PGPASSWORD="+password)
+			if err := create.Run(); err != nil {
+				fail(err)
+			}
 		default:
 			fmt.Println("The store " + store + " is unknown.")
 			os.Exit(1)
@@ -213,9 +248,9 @@ func serverAction(arguments []string) {
 		underscored := func(text string) string { return strings.ReplaceAll(text, " ", "_") }
 		valkey := reportedOutput(bench+"/bin/valkey-server", "--version")
 		etcd, _, _ := strings.Cut(reportedOutput(bench+"/bin/etcd", "--version"), "\n")
-		fmt.Printf("kernel=%s nproc=%d mem_kb=%s fs=%s %s %s %s diskey=%s selinux=%s\n", readValue("/proc/sys/kernel/osrelease"), runtime.NumCPU(), memory,
+		fmt.Printf("kernel=%s nproc=%d mem_kb=%s fs=%s %s %s %s diskey=%s selinux=%s postgresql=%s sqlite=%s\n", readValue("/proc/sys/kernel/osrelease"), runtime.NumCPU(), memory,
 			strings.ReplaceAll(reportedOutput("findmnt", "-no", "FSTYPE,OPTIONS", "-T", storeVolume), " ", ":"), underscored(valkey[:min(len(valkey), 40)]), underscored(etcd),
-			underscored(reportedOutput(storeVolume+"/go/bin/go", "version")), reportedOutput("git", "-C", repositoryPath, "rev-parse", "--short", "HEAD"), reportedOutput("getenforce"))
+			underscored(reportedOutput(storeVolume+"/go/bin/go", "version")), reportedOutput("git", "-C", repositoryPath, "rev-parse", "--short", "HEAD"), reportedOutput("getenforce"), underscored(reportedOutput("postgres", "--version")), reportedOutput("rpm", "-q", "sqlite-libs"))
 	case "start-replica":
 		requireArguments(arguments, 2)
 		primary := arguments[1]

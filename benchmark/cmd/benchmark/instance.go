@@ -129,9 +129,9 @@ func prepareInstance(arguments []string) {
 		must("mount", last, storeVolume)
 		note("The data file system is " + strings.Join(strings.Fields(read("findmnt", "-no", "SOURCE,FSTYPE,SIZE,OPTIONS", storeVolume)), " "))
 	}
-	packages := []string{"git-core", "tar", "gzip", "procps-ng", "python3", "iproute", "curl", "util-linux"}
+	packages := []string{"gcc", "sqlite-devel", "git-core", "tar", "gzip", "procps-ng", "python3", "iproute", "curl", "util-linux"}
 	if role == "server" {
-		packages = append(packages, "gcc", "make", "pkgconf-pkg-config", "openssl-devel", "strace", "nftables", "openssl", "e2fsprogs", "util-linux-script")
+		packages = append(packages, "postgresql-server", "postgresql", "sqlite", "make", "pkgconf-pkg-config", "openssl-devel", "strace", "nftables", "openssl", "e2fsprogs", "util-linux-script")
 	}
 	must("dnf", append([]string{"-y", "-q", "install"}, packages...)...)
 	note("The packages are installed.")
@@ -162,10 +162,11 @@ func prepareInstance(arguments []string) {
 
 	must("git", "clone", "-q", "https://github.com/pingcap/go-ycsb", "src-ycsb")
 	must("git", "-C", "src-ycsb", "checkout", "-q", "f030f9942393a8febbf4365c2d582711723159f5")
-	must("git", "-C", "src-ycsb", "apply", repositoryPath+"/benchmark/go-ycsb.patch")
+	must("git", "-C", "src-ycsb", "apply", repositoryPath+"/benchmark/go-ycsb.patch", repositoryPath+"/benchmark/go-ycsb-sql.patch")
 	must("cp", "-r", "src-ycsb/workloads", workloads)
 	runIn("src-ycsb", "go", "mod", "edit", "-require=github.com/varuniyer/diskey/benchmark@v0.0.0", "-replace=github.com/varuniyer/diskey/benchmark="+repositoryPath+"/benchmark", "-require=github.com/varuniyer/diskey@v0.0.0", "-replace=github.com/varuniyer/diskey="+repositoryPath)
-	runIn("src-ycsb", "go", "build", "-o", bench+"/bin/", "./cmd/go-ycsb")
+	// The SQLite binding links the system's library, so go-ycsb alone builds with cgo.
+	runIn("src-ycsb", "env", "CGO_ENABLED=1", "go", "build", "-tags", "libsqlite3", "-o", bench+"/bin/", "./cmd/go-ycsb")
 	runIn(repositoryPath+"/benchmark", "go", "build", "-o", bench+"/bin/", "./cmd/benchmark", "./cmd/server-control-endpoint", "./cmd/operation-benchmark", "./cmd/create-project-credential", "./cmd/synchronous-writes")
 	if role == "server" {
 		runIn(repositoryPath, "go", "build", "-o", bench+"/bin/diskey", ".")
@@ -203,7 +204,7 @@ func prepareInstance(arguments []string) {
 		write(bench+"/pub/replpw", password())
 		check(hashAtTerminal(readValue(bench+"/adminpw"), bench+"/adminhash"))
 		check(hashAtTerminal(readValue(bench+"/pub/replpw"), bench+"/replhash"))
-		ports := diskeyPort + ", " + valkeyPort + ", " + etcdPort
+		ports := diskeyPort + ", " + valkeyPort + ", " + etcdPort + ", " + postgresqlPort
 		must("nft", "add", "table", "inet", "bench")
 		must("nft", "add chain inet bench in { type filter hook input priority 0; }")
 		must("nft", "add chain inet bench out { type filter hook output priority 0; }")
@@ -227,6 +228,11 @@ func prepareInstance(arguments []string) {
 		note("The " + plan + " run is started.")
 		return
 	case "replica":
+		return
+	case "loopback":
+		// For this plan the tag is loopback's INDEX and the store is its DESIGN.
+		must("systemd-run", "--unit=bench-loopback", "--setenv=STORE_VOLUME", "--setenv=HOME", bench+"/bin/benchmark", "loopback", arguments[2], arguments[4])
+		note("The loopback run is started.")
 		return
 	}
 	for {
