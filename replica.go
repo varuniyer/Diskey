@@ -71,7 +71,9 @@ func promoteRefusals(state synchronousState, found bool, sequence uint64, primar
 	case state.required == 0:
 		reasons = append(reasons, "the primary's writes waited for no replica")
 	}
-	if primary != nil && sequence < *primary {
+	if primary == nil {
+		reasons = append(reasons, "the old primary's sequence number is unknown, and -primary-sequence or -primary-data gives it")
+	} else if sequence < *primary {
 		reasons = append(reasons, fmt.Sprintf("the replica holds sequence %d and the old primary holds %d", sequence, *primary))
 	}
 	if found && state.required > 0 && state.counted > state.required {

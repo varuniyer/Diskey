@@ -20,16 +20,16 @@ func TestPromoteRefusalsFollowTheStateTheSequencesAndTheCount(t *testing.T) {
 		others   []uint64
 		want     int
 	}{
-		"up to date with nothing else known": {upToDate, true, 5, nil, nil, 0},
-		"no state file":                      {synchronousState{}, false, 5, nil, nil, 1},
-		"behind":                             {synchronousState{state: store.Behind, required: 1, counted: 1}, true, 5, nil, nil, 1},
-		"a primary that waited for nobody":   {synchronousState{state: store.UpToDate}, true, 5, nil, nil, 1},
+		"up to date with no primary known":   {upToDate, true, 5, nil, nil, 1},
+		"no state file":                      {synchronousState{}, false, 5, &five, nil, 1},
+		"behind":                             {synchronousState{state: store.Behind, required: 1, counted: 1}, true, 5, &five, nil, 1},
+		"a primary that waited for nobody":   {synchronousState{state: store.UpToDate}, true, 5, &five, nil, 1},
 		"the primary's sequence is held":     {upToDate, true, 5, &five, nil, 0},
 		"the primary's sequence is above":    {upToDate, true, 5, &nine, nil, 1},
-		"counted above required, none given": {synchronousState{state: store.UpToDate, required: 1, counted: 2}, true, 5, nil, nil, 1},
-		"counted above required, one given":  {synchronousState{state: store.UpToDate, required: 1, counted: 2}, true, 5, nil, []uint64{4}, 0},
-		"another replica is above":           {synchronousState{state: store.UpToDate, required: 1, counted: 2}, true, 5, nil, []uint64{9}, 1},
-		"three counted for two":              {synchronousState{state: store.UpToDate, required: 2, counted: 3}, true, 5, nil, []uint64{5}, 0},
+		"counted above required, none given": {synchronousState{state: store.UpToDate, required: 1, counted: 2}, true, 5, &five, nil, 1},
+		"counted above required, one given":  {synchronousState{state: store.UpToDate, required: 1, counted: 2}, true, 5, &five, []uint64{4}, 0},
+		"another replica is above":           {synchronousState{state: store.UpToDate, required: 1, counted: 2}, true, 5, &five, []uint64{9}, 1},
+		"three counted for two":              {synchronousState{state: store.UpToDate, required: 2, counted: 3}, true, 5, &five, []uint64{5}, 0},
 	} {
 		if got := promoteRefusals(testCase.state, testCase.found, testCase.sequence, testCase.primary, testCase.others); len(got) != testCase.want {
 			t.Errorf("%s: %d reasons, %q", name, len(got), got)
@@ -71,13 +71,14 @@ func TestPromoteTakesTheSequencesThatItIsGiven(t *testing.T) {
 		arguments []string
 		promoted  bool
 	}{
-		"up to date":                  {"2 1 1 0\n", nil, true},
+		"up to date":                  {"2 1 1 0\n", []string{"-primary-sequence", "0"}, true},
+		"no old primary named":        {"2 1 1 0\n", nil, false},
 		"a state file that is absent": {"", nil, false},
 		"an old primary above":        {"2 1 1 0\n", []string{"-primary-sequence", "3"}, false},
 		"an old primary held":         {"2 1 1 0\n", []string{"-primary-sequence", "0"}, true},
 		"an old primary's directory":  {"2 1 1 0\n", []string{"-primary-data", committed}, false},
-		"counted above required":      {"2 1 2 0\n", []string{"-other-sequences", "0"}, true},
-		"another replica above":       {"2 1 2 0\n", []string{"-other-sequences", "4"}, false},
+		"counted above required":      {"2 1 2 0\n", []string{"-primary-sequence", "0", "-other-sequences", "0"}, true},
+		"another replica above":       {"2 1 2 0\n", []string{"-primary-sequence", "0", "-other-sequences", "4"}, false},
 		"the loss accepted":           {"1 1 1 0\n", []string{"-accept-loss"}, true},
 	} {
 		directory := replicaContent(testCase.state)

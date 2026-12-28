@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -63,7 +64,7 @@ func TestTheBinariesAcknowledgeAWriteOnlyOnceTheReplicaHoldsIt(t *testing.T) {
 	primary.Wait()
 	replicaProcess.Process.Kill()
 	replicaProcess.Wait()
-	if printed, logged, status := run(t, built, "promote", "-data-directory", replicaDirectory); status != 0 {
+	if printed, logged, status := run(t, built, "promote", "-data-directory", replicaDirectory, "-primary-sequence", strconv.FormatUint(last, 10)); status != 0 {
 		t.Fatalf("promote printed %q and logged %q with status %d", printed, logged, status)
 	}
 	_, promoted := runBinary(t, built, "-data-directory", replicaDirectory, "-admin-password-hash", adminFile)

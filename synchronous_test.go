@@ -415,3 +415,34 @@ func TestClientsTooFewReplicasThenUnconfirmedWrite(t *testing.T) {
 		expectEqual(t, []any{entry, err}, []any{client.Entry{Key: []byte("unconfirmed"), Value: []byte("2"), Version: unconfirmed.Sequence, HasValue: true}, nil})
 	})
 }
+
+// TestPromoteRefusesAReplicaThatMissedWritesOfARestartedPrimary stops a replica that is up to date, lets its
+// primary commit without waiting for replicas, and promotes the replica.
+func TestPromoteRefusesAReplicaThatMissedWritesOfARestartedPrimary(t *testing.T) {
+	built := buildBinary(t)
+	runningServer, address, client := startWaitingPrimary(t, 1)
+	running := startReplicaOf(t, t.TempDir(), address, "", true)
+	if err := writeSyncedFile(filepath.Join(running.directory, roleFile), os.O_EXCL, []byte(roleText)); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if state, _, err := readSynchronousState(running.directory); err == nil && state.state == store.UpToDate {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the replica never became up to date")
+		}
+	}
+	client.must(t, statusOK, putRequest("held", "1"))
+	running.stop()
+	<-running.ended
+	if err := running.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// A second server on the primary's store stands for a restart without -synchronous-replicas.
+	_, restarted := serveStore(t, runningServer.store, nil, keepLimits)
+	login(t, restarted, nil, "one", "one password").must(t, statusOK, putRequest("missed", "2"))
+	if _, logged, status := run(t, built, "promote", "-data-directory", running.directory); status == 0 {
+		t.Fatalf("promote accepted a replica that lacks an acknowledged write, and logged %q", logged)
+	}
+}
