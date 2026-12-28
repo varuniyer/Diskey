@@ -1,6 +1,6 @@
 # Comparison
 
-This page holds the definitions, the sources, and the deployment facts behind the README's comparison table (see [README](../README.md)). Every source below was read on 2026-12-21 UTC.
+This page holds the definitions, the sources, and the deployment facts behind the README's comparison table (see [README](../README.md)). The sources of the Snapshot reads and Prometheus metrics rows were read on 2026-12-28 UTC, and every other source below on 2026-12-21 UTC.
 
 ## Versions
 
@@ -22,6 +22,7 @@ A row is one fact. A cell is ✅ only when a primary source documents the fact a
 - Version with a read means that a read of a key returns the key's version.
 - Read of several keys means that one request reads several keys that the caller names, and the reply shows which of them lack a value.
 - Unchanged value left out means that a read names the version of the key that the client holds, and the reply omits the value while the key has that version.
+- Snapshot reads means that a client reads the store as it was at one moment through several requests, each answered before the next is sent.
 
 ### Scans
 
@@ -61,6 +62,7 @@ A row is one fact. A cell is ✅ only when a primary source documents the fact a
 - A write waits for the copy means that a documented setting or call holds a write's reply until other servers hold the write. The cell names the writes that the setting covers, and it states a failover's effect on them only when the source does.
 - Credential limited to its own keys means that the server limits a credential to a set of keys and refuses it every other key.
 - Data larger than memory means that a documented way of running the server lets its keys and values exceed the memory of the servers.
+- Prometheus metrics means that the server itself answers a request for its metrics in Prometheus's text format.
 
 ## Deployment
 
@@ -85,6 +87,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Version with a read | ✅ | [Protocol](protocol.md), Get, Operation 1, the version in the reply |
 | Read of several keys | ✅ | [Protocol](protocol.md), Multi-Get, Operation 2, one answer for each key |
 | Unchanged value left out | ✅ | [Protocol](protocol.md), Get, Operation 1, the version whose value the client holds |
+| Snapshot reads | ✅ | [Protocol](protocol.md), [Hold Snapshot](protocol.md#hold-snapshot-operation-14), Operation 14, until the age limit of [Limits](limits.md) |
 | Range scan | ✅ | [Protocol](protocol.md), Range Scan, Operation 9, the start and end keys |
 | Scan without values | ✅ | [Protocol](protocol.md), Scan, flag 1 |
 | Scan limit | ✅ | [Protocol](protocol.md), Scan, the limit field |
@@ -109,6 +112,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | A write waits for the copy | ✅ | [Replication](replication.md#synchronous-mode), `-synchronous-replicas`, which holds each write's reply until that many replicas hold the write |
 | Credential limited to its own keys | ✅ | [Credentials](credentials.md#projects), a project's credential reads and writes that project's keys alone |
 | Data larger than memory | ✅ | [Limits](limits.md#store), memory that stays bounded regardless of the number of keys, apart from the free list |
+| Prometheus metrics | ✅ | [Server](server.md#metrics), `-metrics-listen`, which turns the page on |
 
 ## etcd
 
@@ -117,6 +121,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Version with a read | ✅ | [kv.proto L13](https://github.com/etcd-io/etcd/blob/v3.7.5/api/mvccpb/kv.proto#L13) | `version` and `mod_revision` in `KeyValue` |
 | Read of several keys | ✅ | [rpc.proto L70](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L70) and [config.go L64](https://github.com/etcd-io/etcd/blob/v3.7.5/server/embed/config.go#L64) | `Txn` with a `request_range` for each key, at most 128 operations by default |
 | Unchanged value left out | ❌ | [rpc.proto L488](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L488) | `min_mod_revision` is documented as a filter of keys alone |
+| Snapshot reads | ✅ | [rpc.proto L463](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L463) | `RangeRequest.revision`, "the point-in-time of the key-value store to use for the range", until the revision is compacted |
 | Range scan | ✅ | [rpc.proto L450](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L450) | `key` and `range_end` |
 | Scan without values | ✅ | [rpc.proto L482](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L482) | `keys_only` |
 | Scan limit | ✅ | [rpc.proto L462](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L462) | `limit` |
@@ -141,6 +146,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | A write waits for the copy | ✅ | [faq.md L85](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/faq.md?plain=1#L85) and [api_guarantees.md L131](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/learning/api_guarantees.md?plain=1#L131) | "(n/2)+1 members, a majority, must agree on a proposal before it can be committed to the cluster", and an operation "is considered complete when it is committed through consensus" |
 | Credential limited to its own keys | ✅ | [rbac.md L98](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/op-guide/authentication/rbac.md?plain=1#L98) and [security.md L7](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/op-guide/security.md?plain=1#L7) | "Roles are granted access to a single key or a range of keys", once authentication is enabled, which is off by default |
 | Data larger than memory | ❌ | [faq.md L11](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/faq.md?plain=1#L11) | "designed to hold small amounts of data that can fit entirely in memory" |
+| Prometheus metrics | ✅ | [monitoring.md L50](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/op-guide/monitoring.md?plain=1#L50) | "Each etcd server exports metrics under the `/metrics` path on its client port" |
 
 ## FoundationDB
 
@@ -149,6 +155,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Version with a read | ❌ | [api-python.rst L820](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L820) | `Transaction.get` returns the value alone |
 | Read of several keys | ❌ | [api-python.rst L820](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L820) | `Transaction.get` takes one key |
 | Unchanged value left out | ❌ | [api-python.rst L820](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L820) | `Transaction.get` takes a key alone |
+| Snapshot reads | ✅ | [developer-guide.rst L373](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/developer-guide.rst#L373) and [L488](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/developer-guide.rst#L488) | "the reads in a transaction take place from an instantaneous snapshot of the database", in a transaction of at most five seconds |
 | Range scan | ✅ | [api-python.rst L835](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L835) | `get_range(begin, end)` |
 | Scan without values | ❌ | [api-c.rst L859](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-c.rst#L859) | `fdb_transaction_get_range` returns keys with their values |
 | Scan limit | ✅ | [api-python.rst L855](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L855) | `limit` |
@@ -173,6 +180,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | A write waits for the copy | ✅ | [configuration.rst L461](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/configuration.rst#L461) | "FoundationDB commits transactions to disk with the number of copies indicated by the redundancy mode before reporting them committed." |
 | Credential limited to its own keys | ❌ | [known-limitations.rst L74](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/known-limitations.rst#L74) | "Anyone who can connect to a FoundationDB cluster can read and write every key in the database." |
 | Data larger than memory | ✅ | [configuration.rst L39](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/configuration.rst#L39) | "SSDs are required when storing data sets larger than memory", with an `ssd` storage engine, while the packaged single-server install uses the `memory` engine |
+| Prometheus metrics | ❌ | [special-keys.rst L33](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/special-keys.rst#L33) | the documented metrics are keys under `\xff\xff/metrics/` |
 
 ## TiKV
 
@@ -181,6 +189,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Version with a read | ✅ | [kvrpcpb.proto L26](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L26) and [kvrpcpb.proto L47](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L47) | `need_commit_ts` and `commit_ts` |
 | Read of several keys | ✅ | [kvrpcpb.proto L602](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L602) and [mod.rs L2295](https://github.com/tikv/tikv/blob/v8.5.8/src/storage/mod.rs#L2295) | `RawBatchGet` and `KvBatchGet` take the keys of one Region, and the reply omits a missing key |
 | Unchanged value left out | ❌ | [kvrpcpb.proto L26](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L26) and [kvrpcpb.proto L589](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L589) | `GetRequest` and `RawGetRequest` name a key to read, and the version in `GetRequest` is the timestamp of the snapshot |
+| Snapshot reads | ✅ | [kvrpcpb.proto L24](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L24) and [transactions page L27](https://github.com/tikv/website/blob/1578bc39bd256d4e894ce341a108be1647b9e14d/content/docs/dev/concepts/explore-tikv-features/distributed-transaction.md?plain=1#L27) | `GetRequest.version`, and "all reads made in a transaction will see a consistent snapshot of the database" |
 | Range scan | ✅ | [kvrpcpb.proto L669](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L669) | `start_key` and `end_key` |
 | Scan without values | ✅ | [kvrpcpb.proto L669](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L669) | `key_only` |
 | Scan limit | ✅ | [kvrpcpb.proto L669](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L669) | `limit` |
@@ -205,6 +214,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | A write waits for the copy | ✅ | [raft page L16](https://github.com/tikv/website/blob/1578bc39bd256d4e894ce341a108be1647b9e14d/content/deep-dive/consensus-algorithm/raft.md?plain=1#L16) | "All requests are then replicated to a quorum before being acted on, then confirmed with the requester." |
 | Credential limited to its own keys | ❌ | [security.md L95](https://github.com/tikv/website/blob/1578bc39bd256d4e894ce341a108be1647b9e14d/content/docs/dev/deploy/configure/security.md?plain=1#L95) | A client is limited by the common name of its certificate alone, which admits it to every key |
 | Data larger than memory | ✅ | [README L32](https://github.com/tikv/tikv/blob/v8.5.8/README.md?plain=1#L32) | "TiKV excels in horizontal scalability and can easily scale to 100+ TBs of data" |
+| Prometheus metrics | ✅ | [config-template.toml L193](https://github.com/tikv/tikv/blob/v8.5.8/etc/config-template.toml#L193) and [mod.rs L787](https://github.com/tikv/tikv/blob/v8.5.8/src/server/status_server/mod.rs#L787) | `status-addr`, whose server answers `GET /metrics` |
 
 ## Amazon DynamoDB
 
@@ -213,6 +223,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Version with a read | ❌ | [GetItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_GetItem.html#DDB-GetItem-response-Item) | `GetItem` returns the item's attributes, and the application keeps any version in an attribute |
 | Read of several keys | ✅ | [TransactGetItems](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_TransactGetItems.html#DDB-TransactGetItems-response-Responses) | `TransactGetItems` reads at most 100 items, and the response for a missing item is null |
 | Unchanged value left out | ❌ | [GetItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_GetItem.html#API_GetItem_RequestSyntax) | `GetItem` takes the key, the attributes to return, and the consistency of the read |
+| Snapshot reads | ❌ | [Isolation levels](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html#transaction-isolation-table) and [Scan](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Scan.html) | `TransactGetItems` is one request, `Query` and `Scan` are read-committed, and "DynamoDB does not provide snapshot isolation for a scan operation" |
 | Range scan | ✅ | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html#DDB-Query-request-KeyConditionExpression) | `BETWEEN :sortkeyval1 AND :sortkeyval2` on the sort key |
 | Scan without values | ✅ | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html#DDB-Query-request-ProjectionExpression) | `ProjectionExpression` naming the key attributes |
 | Scan limit | ❌ | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html#DDB-Query-request-Limit) | `Limit` is "the maximum number of items to evaluate (not necessarily the number of matching items)" |
@@ -237,6 +248,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | A write waits for the copy | ✅ | [Read consistency page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html) | "With multi-Region strong consistency (MRSC), item changes are synchronously replicated to another Region before the write returns", which covers a global table that uses that mode |
 | Credential limited to its own keys | ✅ | [Conditions page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/specifying-conditions.html) | `dynamodb:LeadingKeys` in an IAM policy, which limits partition key values alone |
 | Data larger than memory | ✅ | [Partitions page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html) | A partition is storage "backed by solid state drives (SSDs)" |
+| Prometheus metrics | ❌ | [Metrics and dimensions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html) | "When you interact with DynamoDB, it sends metrics and dimensions to CloudWatch." |
 
 ## Valkey
 
@@ -245,6 +257,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Version with a read | ❌ | [get.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/get.json#L3) | `GET` returns the string value alone |
 | Read of several keys | ✅ | [mget.md L2](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/commands/mget.md?plain=1#L2) and [cluster-spec.md L23](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/cluster-spec.md?plain=1#L23) | `MGET` returns `nil` for a missing key, and in a cluster its keys hash to one slot |
 | Unchanged value left out | ❌ | [get.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/get.json#L3) | `GET` takes the key alone |
+| Snapshot reads | ❌ | [transactions.md L68](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/transactions.md?plain=1#L68) | in a `MULTI` transaction each read replies `QUEUED`, and its result arrives with `EXEC` |
 | Range scan | ❌ | [scan.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/scan.json#L3) | `SCAN` takes a cursor, a pattern, a count, and a type, and iterates the key names |
 | Scan without values | ✅ | [scan.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/scan.json#L3) | "Iterates over the key names in the database." |
 | Scan limit | ❌ | [scan.md L86](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/commands/scan.md?plain=1#L86) | `COUNT` "is just a hint for the implementation" |
@@ -269,3 +282,4 @@ The languages are the primary languages that GitHub reports for each repository.
 | A write waits for the copy | ✅ | [wait.md L1](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/commands/wait.md?plain=1#L1) and [replication.md L21](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/replication.md?plain=1#L21) | `WAIT` "blocks the current client until all the previous write commands are successfully transferred and acknowledged by at least the specified number of replicas". The call covers the writes of its own connection and returns the number of replicas reached, and "acknowledged writes can still be lost during a failover" |
 | Credential limited to its own keys | ✅ | [acl.md L95](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/acl.md?plain=1#L95) and [acl.md L86](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/acl.md?plain=1#L86) | `~<pattern>` limits a user to the matching keys, and `-<command>` removes `SCAN` and `KEYS`, which return the names of all keys |
 | Data larger than memory | ❌ | [faq.md L33](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/faq.md?plain=1#L33) | "there are no plans to create an on disk backend for Valkey" |
+| Prometheus metrics | ❌ | [info.json L3](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/info.json#L3) | `INFO` returns the statistics, and a Prometheus exporter is a separate program |

@@ -91,6 +91,7 @@ The table compares GoLogDB with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Am
 | Version with a read | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ |
 | Read of several keys | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Unchanged value left out | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Snapshot reads | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
 
 ### Scans
 
@@ -140,6 +141,7 @@ The table compares GoLogDB with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Am
 | A write waits for the copy | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Credential limited to its own keys | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Data larger than memory | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ |
+| Prometheus metrics | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ |
 
 Among etcd, FoundationDB, TiKV, Amazon DynamoDB, and Valkey at the versions listed, only GoLogDB has ✅ in the rows for unchanged value left out, count grouped by a delimiter, count grouped by a length, and expiry instant in the reply.
 
