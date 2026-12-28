@@ -97,6 +97,7 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 | Row | Diskey | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
 | --- | --- | --- | --- | --- | --- | --- |
 | A copy that follows writes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Backup over the network | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A write waits for the copy | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Automatic failover | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Sharding | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |

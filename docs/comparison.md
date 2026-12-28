@@ -1,6 +1,6 @@
 # Comparison
 
-This page holds the definitions, the sources, and the deployment facts behind the README's comparison table (see [README](../README.md)). The sources of the Snapshot reads, Watch, Lists and sets, Automatic failover, Sharding, and Prometheus metrics rows were read on 2026-12-28 UTC, and every other source below on 2026-12-21 UTC.
+This page holds the definitions, the sources, and the deployment facts behind the README's comparison table (see [README](../README.md)). The sources of the Snapshot reads, Watch, Lists and sets, Automatic failover, Sharding, Backup over the network, and Prometheus metrics rows were read on 2026-12-27 CST, and every other source below on 2026-12-20 CST.
 
 ## Versions
 
@@ -61,6 +61,7 @@ A row is one fact. A cell is ✅ only when a primary source documents the fact a
 ### Servers
 
 - A copy that follows writes means that the server copies its data to other servers, whether or not a write waits for the copy. A copy that a write leaves unawaited may lag the primary by the commits it has yet to receive.
+- Backup over the network means that a command or request from another machine takes a backup of a running server's data.
 - A write waits for the copy means that a documented setting or call holds a write's reply until other servers hold the write. The cell names the writes that the setting covers, and it states a failover's effect on them only when the source does.
 - Automatic failover means that a documented way of running the servers has another server take writes after one fails, without an operator.
 - Sharding means that a documented way of running the servers splits the keys across them, and each server takes writes for its own part.
@@ -115,6 +116,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Put with a time to live | ✅ | [Protocol](protocol.md), Lease, Operation 8, the duration |
 | Expiry instant in the reply | ✅ | [Protocol](protocol.md), Lease, Operation 8, the OK reply |
 | A copy that follows writes | ✅ | [Replication](replication.md), a replica copies the primary's log and may lag it |
+| Backup over the network | ✅ | [Backup](backup.md#network-backup), `diskey backup -replica-of` |
 | A write waits for the copy | ✅ | [Replication](replication.md#synchronous-mode), `-synchronous-replicas`, which holds each write's reply until that many replicas hold the write |
 | Automatic failover | ❌ | [Replication](replication.md#promotion), "Promotion is manual" |
 | Sharding | ❌ | [Replication](replication.md), a replica holds a copy of the whole store |
@@ -153,6 +155,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Put with a time to live | ✅ | [rpc.proto L527](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L527) | `PutRequest.lease` attaches a lease that an earlier call grants with its time to live |
 | Expiry instant in the reply | ❌ | [rpc.proto L869](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L869) | `LeaseGrantRequest` returns a TTL in seconds |
 | A copy that follows writes | ✅ | [hardware page](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/op-guide/hardware.md?plain=1#L24) | "a majority of etcd cluster members must write every request" |
+| Backup over the network | ✅ | [rpc.proto L253](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L253) | `Maintenance.Snapshot` |
 | A write waits for the copy | ✅ | [faq.md L85](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/faq.md?plain=1#L85) and [api_guarantees.md L131](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/learning/api_guarantees.md?plain=1#L131) | "(n/2)+1 members, a majority, must agree on a proposal before it can be committed to the cluster", and an operation "is considered complete when it is committed through consensus" |
 | Automatic failover | ✅ | [failures.md L17](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/op-guide/failures.md?plain=1#L17) | "the etcd cluster automatically elects a new leader" |
 | Sharding | ❌ | [why.md L70](https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/learning/why.md?plain=1#L70) | "it lacks data sharding" |
@@ -191,6 +194,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Put with a time to live | ❌ | [api-python.rst L915](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L915) | `Transaction.set` takes a key and a value |
 | Expiry instant in the reply | ❌ | [api-python.rst L915](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/api-python.rst#L915) | `Transaction.set` takes a key and a value |
 | A copy that follows writes | ✅ | [configuration.rst L416](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/configuration.rst#L416) | "FoundationDB replicates data to three machines" |
+| Backup over the network | ✅ | [backups.rst L16](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/backups.rst#L16) | "a consistent, point-in-time backup of a FoundationDB database without downtime", by the `backup_agent` that the packages start on each server |
 | A write waits for the copy | ✅ | [configuration.rst L461](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/configuration.rst#L461) | "FoundationDB commits transactions to disk with the number of copies indicated by the redundancy mode before reporting them committed." |
 | Automatic failover | ✅ | [architecture.rst L297](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/architecture.rst#L297) | "a recovery process is performed to restore the transaction system" |
 | Sharding | ✅ | [architecture.rst L189](https://github.com/apple/foundationdb/blob/8.0.1/documentation/sphinx/source/architecture.rst#L189) | "sharded storage servers" |
@@ -229,6 +233,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Put with a time to live | ✅ | [TTL page L10](https://github.com/tikv/website/blob/1578bc39bd256d4e894ce341a108be1647b9e14d/content/docs/dev/concepts/explore-tikv-features/ttl.md?plain=1#L10) and [kvrpcpb.proto L613](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L613) | "TTL is a data clearing mechanism", and `RawPutRequest.ttl` |
 | Expiry instant in the reply | ❌ | [kvrpcpb.proto L1459](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/kvrpcpb.proto#L1459) | `RawGetKeyTTLResponse` returns a remaining `ttl` |
 | A copy that follows writes | ✅ | [README L22](https://github.com/tikv/tikv/blob/v8.5.8/README.md?plain=1#L22) | "the Raft consensus algorithm" |
+| Backup over the network | ✅ | [brpb.proto L611](https://github.com/pingcap/kvproto/blob/07aa8c6a46fab0a4cd577119c249c9c8e718c553/proto/brpb.proto#L611) | the `Backup` service |
 | A write waits for the copy | ✅ | [raft page L16](https://github.com/tikv/website/blob/1578bc39bd256d4e894ce341a108be1647b9e14d/content/deep-dive/consensus-algorithm/raft.md?plain=1#L16) | "All requests are then replicated to a quorum before being acted on, then confirmed with the requester." |
 | Automatic failover | ✅ | [README L22](https://github.com/tikv/tikv/blob/v8.5.8/README.md?plain=1#L22) | "the Raft consensus algorithm", which elects a new leader |
 | Sharding | ✅ | [README L22](https://github.com/tikv/tikv/blob/v8.5.8/README.md?plain=1#L22) | "auto-sharding" |
@@ -267,6 +272,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Put with a time to live | ✅ | [TTL page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/howitworks-ttl.html) | "Each time an item is created or updated, you can compute the expiration time and save it in the TTL attribute." |
 | Expiry instant in the reply | ❌ | [PutItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_PutItem.html#DDB-PutItem-request-ReturnValues) | `ReturnValues` returns the old attributes alone |
 | A copy that follows writes | ✅ | [Introduction](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html) | "DynamoDB automatically replicates your data across three Availability Zones" |
+| Backup over the network | ✅ | [CreateBackup](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_CreateBackup.html) | "Creates a backup for an existing table", which DynamoDB keeps |
 | A write waits for the copy | ✅ | [Read consistency page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html) | "With multi-Region strong consistency (MRSC), item changes are synchronously replicated to another Region before the write returns", which covers a global table that uses that mode |
 | Automatic failover | ✅ | [Partitions page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html) | storage "automatically replicated across multiple Availability Zones", which DynamoDB manages |
 | Sharding | ✅ | [Partitions page](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html) | "DynamoDB allocates additional partitions to a table" |
@@ -305,6 +311,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Put with a time to live | ✅ | [set.md L9](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/commands/set.md?plain=1#L9) | `EX` seconds and `PX` milliseconds |
 | Expiry instant in the reply | ❌ | [set.md L22](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/commands/set.md?plain=1#L22) | the reply is `OK`, the old value, or null |
 | A copy that follows writes | ✅ | [replication.md L14](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/replication.md?plain=1#L14) | "Valkey uses asynchronous replication" |
+| Backup over the network | ✅ | [cli.md L1014](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/cli.md?plain=1#L1014) and [sync.json L2](https://github.com/valkey-io/valkey/blob/9.2.2/src/commands/sync.json#L2) | "Remote backups of RDB files", which the server sends in answer to `SYNC` |
 | A write waits for the copy | ✅ | [wait.md L1](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/commands/wait.md?plain=1#L1) and [replication.md L21](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/replication.md?plain=1#L21) | `WAIT` "blocks the current client until all the previous write commands are successfully transferred and acknowledged by at least the specified number of replicas". The call covers the writes of its own connection and returns the number of replicas reached, and "acknowledged writes can still be lost during a failover" |
 | Automatic failover | ✅ | [sentinel.md L23](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/sentinel.md?plain=1#L23) | "Sentinel can start a failover process" |
 | Sharding | ✅ | [cluster-tutorial.md L15](https://github.com/valkey-io/valkey-doc/blob/e7ffe74fc67ff8c02e3985dcdc984cf44022b209/topics/cluster-tutorial.md?plain=1#L15) | "data is automatically sharded across multiple Valkey nodes" |

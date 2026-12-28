@@ -182,9 +182,9 @@ func readPasswordFile(name string) (string, error) {
 	return password, nil
 }
 
-// A replica copies a primary's log into its store. Its encryption is nil for a plain connection, which only a
-// loopback address may carry, and primarySequence and primarySize record the primary's last stream reply.
-// A synchronous replica sends operation 21 and records the state that the primary reports in its data directory.
+// A replica copies a primary's log into its store, over plain TCP only on loopback, and records the last reply's size.
+// A synchronous one records the reported state in its directory. With stopWhenCaughtUp it has no server, and its
+// connection ends once it holds the commits of the first reply.
 type replica struct {
 	server                       *server
 	store                        *store.Store
@@ -199,6 +199,7 @@ type replica struct {
 	reported                     synchronousState
 	recorded                     bool
 	answered                     bool
+	stopWhenCaughtUp             bool
 }
 
 // newReplica makes the replica of a primary at address. A host outside the loopback addresses needs TLS, and
@@ -306,15 +307,25 @@ func (replica *replica) connect(ctx context.Context) error {
 	} else if reply[0] != statusOK {
 		return fmt.Errorf("the primary answered the login with the status %d", reply[0])
 	}
+	var target *uint64
+	var last answer
 	for ctx.Err() == nil {
 		position, err := replica.store.LogPosition()
 		if err != nil {
 			return fatalError{err}
 		}
+		// A reply's size ends at a marker, so a position there holds whole commits.
+		if replica.stopWhenCaughtUp && target != nil && position.Sequence >= *target && last.segment == position.Segment && uint64(position.Size) >= last.size {
+			return nil
+		}
 		received, err := replica.ask(call, position.Segment, uint64(position.Size), position.Tail)
 		if err != nil {
 			return err
 		}
+		if target == nil {
+			target = &received.sequence
+		}
+		last = received
 		switch received.state {
 		case store.LogDiverged:
 			return fatalError{fmt.Errorf("the replica holds %d bytes of segment %d at sequence %d, and the primary's segment %d holds %d bytes at sequence %d, which differ from a continuation of the replica's log",
@@ -343,7 +354,7 @@ func (replica *replica) connect(ctx context.Context) error {
 					if err := checkpointCopy.Finish(); err != nil {
 						return fatalError{err}
 					}
-					if err := replica.server.reloadCredentials(); err != nil {
+					if err := replica.reloadCredentials(); err != nil {
 						return err
 					}
 					break
@@ -358,12 +369,20 @@ func (replica *replica) connect(ctx context.Context) error {
 			if err := replica.store.AppendLog(received.segment, received.data); err != nil {
 				return fatalError{err}
 			}
-			if err := replica.server.reloadCredentials(); err != nil {
+			if err := replica.reloadCredentials(); err != nil {
 				return fatalError{err}
 			}
 		}
 	}
 	return nil
+}
+
+// A backup's replica has no server, so it has no credentials to read again.
+func (replica *replica) reloadCredentials() error {
+	if replica.server == nil {
+		return nil
+	}
+	return replica.server.reloadCredentials()
 }
 
 // An answer is a stream reply. A reply to operation 21 also holds the synchronous state that the primary reports.

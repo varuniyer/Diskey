@@ -27,6 +27,16 @@ sequence <number>, <number> keys, <number> bytes, sha256 <64 hex digits>
 
 The bytes and the SHA-256 cover the tree followed by the value files, in the order of their names, and the segments. The command syncs the backup's files and `-to`, so the operator syncs the parent of a `-to` directory that the operator just made. A failure logs one line to standard error and exits with status 1. A wrong command line prints its usage and exits with status 2.
 
+## Network Backup
+
+```
+diskey backup -replica-of diskey.example.net:7001 -replica-password-file replication-password -to /srv/backups/2026-12-28
+```
+
+`backup -replica-of` backs up a running server from another machine, and the directory of `-to` stays a backup. It logs in with the replication credential, whose password `-replica-password-file` holds, so the server needs `-replication-password-hash` and must admit the command's address in `-replication-networks` (see [Server](server.md)). The command connects as a replica does, with `-replica-certificate-authority-file` for the certificates that it trusts (see [What a Replica Is](replication.md#what-a-replica-is)).
+
+Such a backup holds the commits that [What a Backup Is](#what-a-backup-is) states, counted from the command's first request for the log. The command first copies the store into a new directory beside `-to`, as a replica does (see [Replication](replication.md)), then backs that copy up into `-to` and removes the copy, so the disk of `-to` needs room for two copies. It reads the whole store on each run. An interrupted backup fails to verify (see [Go Functions](#go-functions)), and a killed command can also leave the copy, whose name starts with the name of `-to` and `.partial-`.
+
 ## Restore
 
 A restore is a copy of the backup's files, with their names unchanged, into an empty directory that becomes a server's `-data-directory` directory. The server verifies each page and record that it reads (see [File Formats and Recovery](format.md)). A server that opens the backup directory itself changes the backup, so the restore copies first. The project credentials return with the data. The administrative password hash file and the TLS files lie outside the store, so each needs a backup of its own.
