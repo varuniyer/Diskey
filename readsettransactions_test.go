@@ -196,7 +196,7 @@ func TestConcurrentTransactionsAreSerializable(t *testing.T) {
 		entry.Input = call
 		return true
 	}) {
-		t.Fatal("the model accepts a history in which an applied transaction read a value that the store did not hold")
+		t.Fatal("the model accepts a history in which an applied transaction read a value that differs from the value the store held")
 	}
 	// An applied transaction with writes that no other applied transaction with writes overlaps in time commits in a
 	// state that no order of the history changes, so the model must find its reads still current and refuse its refusal.
