@@ -54,7 +54,6 @@ func TestAReadSetFromAReplicaIsCheckedAtThePrimary(t *testing.T) {
 			t.Errorf("%s: the primary answered %d and the test expects %d", test.name, status, test.status)
 		}
 	}
-	// The replica refuses every write, a transaction with a read set included.
 	if status := commitReadSet(t, reader, []condition{{key: []byte("b"), end: []byte("c"), onRange: true, since: sequence}}); status != statusReplica {
 		t.Errorf("the replica answered a transaction with %d", status)
 	}

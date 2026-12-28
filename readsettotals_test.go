@@ -66,7 +66,7 @@ func TestConcurrentTransfersKeepTheSum(t *testing.T) {
 						}
 					}
 					if err := checkTotals(values); err != nil {
-						t.Errorf("a committed read-only transaction: %v", err)
+						t.Errorf("a committed read-only transaction broke the invariants: %v", err)
 					}
 				}
 				mutex.Unlock()
