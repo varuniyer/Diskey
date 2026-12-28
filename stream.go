@@ -14,21 +14,27 @@ const checkpointSegment = math.MaxUint32
 // stream answers a replica's request for the log after its position, or for a part of a checkpoint. A request at the log's end waits up to
 // the limit's streamWait for the next commit, so a replica that has caught up holds one open request.
 func (server *server) stream(incomingRequest *request, connectedReplica *replicaConnection) []byte {
-	var state byte
-	acknowledgments := server.acknowledgments.Load()
-	if incomingRequest.operation == operationStreamSynchronous && acknowledgments != nil {
-		committed, err := server.committed()
-		if err != nil {
-			return refusal(err)
-		}
-		state = acknowledgments.Report(store.ReplicaIdentity(incomingRequest.identity), connectedReplica.connection, incomingRequest.storedSequence, committed)
-		connectedReplica.identity, connectedReplica.reporting = store.ReplicaIdentity(incomingRequest.identity), true
-	}
 	if connectedReplica.retention == nil {
 		connectedReplica.retention = server.store.Retain()
 	}
 	changed := server.store.Changed()
 	read, err := server.readLog(incomingRequest, connectedReplica.retention)
+	var state byte
+	acknowledgments := server.acknowledgments.Load()
+	if err == nil && read.State != store.LogDiverged && incomingRequest.operation == operationStreamSynchronous && acknowledgments != nil {
+		committed, err := server.committed()
+		if err != nil {
+			return refusal(err)
+		}
+		// Only a read of the log checks the position against this history. Another request, or a number above
+		// the primary's, counts the replica as holding the commits through 0, which every log holds.
+		storedSequence := incomingRequest.storedSequence
+		if incomingRequest.segment == checkpointSegment || read.State != store.LogData || storedSequence > read.Sequence {
+			storedSequence = 0
+		}
+		state = acknowledgments.Report(store.ReplicaIdentity(incomingRequest.identity), connectedReplica.connection, storedSequence, committed)
+		connectedReplica.identity, connectedReplica.reporting = store.ReplicaIdentity(incomingRequest.identity), true
+	}
 	if err == nil && read.State == store.LogData && read.AtEnd(incomingRequest.segment) {
 		select {
 		case <-changed:

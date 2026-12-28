@@ -98,6 +98,23 @@ func receiveWithin(t *testing.T, replies <-chan []byte, wait time.Duration) ([]b
 	}
 }
 
+func TestAReplicaWhosePositionDivergedDoesNotCountForAWrite(t *testing.T) {
+	for name, position := range map[string]struct {
+		offset uint64
+		tail   []byte
+	}{
+		"a tail of another history":             {12, []byte("twelve bytes")},
+		"a sequence number above the primary's": {0, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, address, client := startWaitingPrimary(t, 1)
+			diverged := newScriptedReplica(t, address, 1)
+			diverged.client.must(t, statusOK, synchronousStreamRequest(0, position.offset, position.tail, diverged.identity, 1<<40))
+			client.must(t, statusTooFewReplicas, putRequest("k", "v"))
+		})
+	}
+}
+
 func TestWritesGetTooFewReplicasWhileNoReplicaIsUpToDate(t *testing.T) {
 	runningServer, address, client := startWaitingPrimary(t, 1)
 	before := committedSequence(runningServer)
