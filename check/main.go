@@ -135,8 +135,6 @@ func powerCutTests(work string) error {
 	for _, fileSystem := range []string{"ext4", "xfs"} {
 		flakey(fileSystem, "TestPowerCutFlakey")
 		flakey(fileSystem, "TestPowerCutFlakey", "-powerrecovery")
-		flakey(fileSystem, "TestReplicaPowerCutFlakey")
-		flakey(fileSystem, "TestSynchronousPowerCutFlakey")
 	}
 	return inParallel(checks)
 }

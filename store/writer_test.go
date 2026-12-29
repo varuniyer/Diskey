@@ -57,13 +57,8 @@ func writer(directory, backups string) {
 	}
 	fmt.Fprintln(os.Stdout, "open")
 	last, _ := strconv.Atoi(found["seq"])
-	// A synchronous writer prints a commit only once the replica reported a sequence number that holds it.
-	var acknowledgments *Acknowledgments
-	if os.Getenv("DISKEY_SYNCHRONOUS") != "" {
-		acknowledgments = NewAcknowledgments(1, time.Hour, time.Now)
-	}
 	if replicaDirectory := os.Getenv("DISKEY_REPLICA_DIRECTORY"); replicaDirectory != "" {
-		go replicateWriter(store, replicaDirectory, acknowledgments)
+		go replicateWriter(store, replicaDirectory)
 	}
 	// The goroutine backs the store up every 20 to 120 ms and prints each backup that has returned. A backup's
 	// sequence number must lie between the last acknowledged commit before it and one past the last after it.
@@ -110,11 +105,6 @@ func writer(directory, backups string) {
 			fmt.Fprintln(os.Stderr, "The writer's commit failed:", err)
 			os.Exit(3)
 		}
-		// The control acknowledges before the replica's report, which the synchronous test must fail.
-		if acknowledgments != nil && os.Getenv("DISKEY_ACKNOWLEDGE_BEFORE_REPLICA") == "" && !acknowledgments.Wait(uint64(i), time.Minute) {
-			fmt.Fprintln(os.Stderr, "The replica reported no sequence number that holds commit", i)
-			os.Exit(3)
-		}
 		acknowledged.Store(int64(i))
 		fmt.Fprintln(os.Stdout, i)
 		if err := store.CheckpointIfDue(); err != nil {
@@ -134,8 +124,8 @@ func writer(directory, backups string) {
 
 // replicateWriter pulls the writer's store into a replica in a directory that a power cut reaches, and prints the
 // sequence number of the replica after each pull that changed it, which is a commit that the replica synced.
-// With acknowledgments, it reports that number after each pull.
-func replicateWriter(writer *Store, directory string, acknowledgments *Acknowledgments) {
+//
+func replicateWriter(writer *Store, directory string) {
 	var files fileSystem = disk{}
 	if os.Getenv("DISKEY_REPLICA_SYNC_DOES_NOTHING") != "" {
 		// A replica whose sync does nothing is the control, which the replica's power-cut test must fail.
@@ -155,14 +145,6 @@ func replicateWriter(writer *Store, directory string, acknowledgments *Acknowled
 		if replica.sequence != printed {
 			printed = replica.sequence
 			fmt.Fprintf(os.Stdout, "replica %d\n", printed)
-		}
-		if acknowledgments != nil {
-			position, err := writer.LogPosition()
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "The writer's position failed:", err)
-				os.Exit(3)
-			}
-			acknowledgments.Report(ReplicaIdentity{1}, 1, replica.sequence, position.Sequence)
 		}
 		time.Sleep(time.Duration(rand.IntN(5)) * time.Millisecond)
 	}

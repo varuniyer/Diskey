@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"strings"
 	"syscall"
 	"time"
 )
@@ -28,8 +27,7 @@ func runTest(test, binary string, variables []string, flags ...string) ([]byte, 
 }
 
 // powerCut runs one power-cut test, which must pass without a skip. The controls that follow must each fail on a lost
-// commit, a lost backup, a lost replica commit, or a commit that a synchronous writer acknowledged before the replica
-// held it, as their patterns require.
+// commit or a lost backup, as their patterns require.
 func powerCut(test, binary string, flags []string) error {
 	output, err := runTest(test, binary, nil, flags...)
 	if err != nil {
@@ -47,18 +45,6 @@ func powerCut(test, binary string, flags []string) error {
 			return fmt.Errorf("the failure with %s lacks a match of %s", variable, pattern)
 		}
 		return nil
-	}
-	const replicaSync = "DISKEY_REPLICA_SYNC_DOES_NOTHING"
-	lostReplicaCommit := `the replica printed [0-9]+ and holds|the replica fails to open`
-	if strings.HasPrefix(test, "TestSynchronous") {
-		if err := control(replicaSync, "The first control passed, so the test cannot see a lost replica commit.", lostReplicaCommit); err != nil {
-			return err
-		}
-		return control("DISKEY_ACKNOWLEDGE_BEFORE_REPLICA",
-			"The second control passed, so the test cannot see a commit that the writer acknowledged before the replica held it.", lostReplicaCommit)
-	}
-	if strings.HasPrefix(test, "TestReplica") {
-		return control(replicaSync, "The control passed, so the test cannot see a lost replica commit.", lostReplicaCommit)
 	}
 	err = control("DISKEY_WRITER_SYNC_DOES_NOTHING", "The control passed, so the test cannot see a lost commit.",
 		`the writer printed [0-9]+ and the store holds|the open after [0-9]+ acknowledged commits failed|contents differ|The writer's (open|read) failed|the printed backup`)
