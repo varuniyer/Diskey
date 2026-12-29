@@ -235,35 +235,6 @@ The server reads each value into its reply and keeps one reply buffer of at most
 | E 64 | 12,439 (12,352 to 12,519) | 4,906 (4,879 to 4,935) | 13,596 (13,543 to 13,671) | 63,644 | 7.5% (7.4 to 7.5) | 463 (459 to 467) |
 | E 256 | 12,404 (12,285 to 12,514) | 20,383 (20,191 to 20,591) | 39,397 (38,815 to 39,871) | 62,191 | 7.1% (7.0 to 7.1) | 628 (623 to 635) |
 
-## Synchronous Writes
-
-### Across Two Instances
-
-A primary started with `-synchronous-replicas 1` waits for a replica on a second instance before it acknowledges a write, and a primary without the option acknowledges a write once its own commit syncs. The primary and the replica were m9g.medium instances in us-east-2c with a 30 GB gp3 volume each, and an m9g.large load generator wrote 100-byte values from 1, 64, or 256 connections over TLS for 10 seconds. The replica connected over TLS as well, since plain TCP serves loopback only. Each of the five rounds started fresh servers and ran the asynchronous primary at the three connection counts and then the synchronous one, and every cell reports the mean with the minimum and maximum in parentheses. The Ratio column divides the two means of a row, and the last two columns give the median and 99th-percentile latency in milliseconds, asynchronous first.
-
-| Connections | Rate without the replica | Rate with it | Ratio | p50, ms | p99, ms |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 133 (131 to 138) | 78 (77 to 78) | 0.58 | 7.5 to 12.9 | 7.8 to 13.3 |
-| 64 | 7,952 (7,939 to 7,972) | 4,683 (4,674 to 4,694) | 0.59 | 8.0 to 13.7 | 8.6 to 14.1 |
-| 256 | 28,779 (28,657 to 28,904) | 15,447 (15,287 to 15,655) | 0.54 | 8.7 to 16.5 | 12.7 to 19.1 |
-
-Every write succeeded in the 30 runs.
-
-### In One Process
-
-`TestMeasureSynchronousWrites` in the server's package runs a primary with and without `-synchronous-replicas 1` and a replica of it in the same process, over plain TCP on the loopback interface. The runs used an m9g.large instance with 2 processors. Each cell is one run. Each run wrote 100-byte values for 3 seconds from 1, 64, or 256 connections. The disk rows kept both stores on the instance's ext4 file system on a gp3 volume, and the memory rows kept them on tmpfs, where a sync costs nothing.
-
-| Store location | Connections | Rate without the replica | Rate with it | Ratio |
-| --- | --- | --- | --- | --- |
-| Disk | 1 | 136 | 78 | 0.57 |
-| Disk | 64 | 8,049 | 3,385 | 0.42 |
-| Disk | 256 | 26,882 | 14,517 | 0.54 |
-| Memory | 1 | 470 | 456 | 0.97 |
-| Memory | 64 | 24,983 | 23,079 | 0.92 |
-| Memory | 256 | 66,359 | 67,720 | 1.02 |
-
-The median latency at 1 connection rose from 7.4 to 12.8 milliseconds on disk and from 2.1 to 2.2 milliseconds in memory.
-
 ## Errors
 
 The go-ycsb runs behind the tables above set go-ycsb's `finishoperations`, which lets in-flight operations finish, and retry Badger conflicts. Their only errors were Valkey's workload E scans, which go-ycsb's Redis binding rejects. The extended runs recorded 3 failed batch conditions for the `extended` variant at 64 threads.
@@ -275,10 +246,8 @@ Separate runs without those two settings counted errors from two sources.
 
 ## Rerunning
 
-`DISKEY_MEASURE=1 TMPDIR=DIRECTORY go test -run TestMeasureSynchronousWrites -v .` in the server's package runs the synchronous-write measurements on the directory's file system.
-
 The `benchmark` command in `benchmark/cmd/benchmark` starts the instances and runs each plan, and `go -C benchmark run ./cmd/benchmark ec2` creates and removes its EC2 resources. The command reads the subnet of the instances from `SUBNET` and the lifetime of each instance from `LIFETIME_MINUTES`. Each instance clones this repository from GitHub, so GitHub must hold the commit that the command names.
 
 For the tables of Network Key-Value Stores and In-Process Stores, `ec2 server COMMIT 127.0.0.1 TYPE NAME INDEX loopback DESIGN` starts an instance that runs `benchmark loopback INDEX DESIGN` in a systemd unit, where DESIGN is `one-processor`, which also runs the in-process stores, or `four-processor`. Each result line reaches the instance's console, and the line `YB The loopback run of instance INDEX is done.` ends the run. One `one-processor` instance ran for about 5 hours, and one `four-processor` instance for about 35 minutes.
 
-`benchmark/results/ycsb.csv`, `benchmark/results/extended.csv`, `benchmark/results/synchronous.csv`, and `benchmark/results/readbuffers.csv` summarize the console results. The go-ycsb bindings are in `benchmark/ycsb`, and `benchmark/go-ycsb.patch` and `benchmark/go-ycsb-sql.patch` hold the changes to go-ycsb that the runs used (see [Layout](layout.md)). The server and its protocol are documented in [Protocol](protocol.md) and [Credentials](credentials.md).
+`benchmark/results/ycsb.csv`, `benchmark/results/extended.csv`, and `benchmark/results/readbuffers.csv` summarize the console results. The go-ycsb bindings are in `benchmark/ycsb`, and `benchmark/go-ycsb.patch` and `benchmark/go-ycsb-sql.patch` hold the changes to go-ycsb that the runs used (see [Layout](layout.md)). The server and its protocol are documented in [Protocol](protocol.md) and [Credentials](credentials.md).

@@ -12,11 +12,11 @@ import (
 )
 
 // runPlan runs on the load generator and runs one plan against one server instance:
-// benchmark run-plan NAME TAG SERVER_IP PLAN STORE [REPLICA_IP], where PLAN names one or more of item1, scale,
-// operation-benchmark, nofinish, badger, and sync, joined by _.
+// benchmark run-plan NAME TAG SERVER_IP PLAN STORE, where PLAN names one or more of item1, scale,
+// operation-benchmark, nofinish, and badger, joined by _.
 func runPlan(arguments []string) {
 	requireArguments(arguments, 5)
-	name, tag, server, plans, store, replicas := arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5:]
+	name, tag, server, plans, store := arguments[0], arguments[1], arguments[2], arguments[3], arguments[4]
 	out := bench + "/run/" + name
 	makeDirectories(out)
 	control := func(action ...string) (string, error) {
@@ -139,21 +139,6 @@ func runPlan(arguments []string) {
 				line = strings.TrimSuffix(line, "\n")
 				if len(line) > 1 && line[1] == ' ' && strings.IndexByte("IRLDXE", line[0]) >= 0 {
 					runner.say(strings.Trim(line, " \t"))
-				}
-			}
-		case "sync":
-			for round := 1; round <= 5; round++ {
-				for _, mode := range []string{"asynchronous", "synchronous"} {
-					action := []string{"diskey-tls"}
-					if mode == "synchronous" {
-						action = append([]string{"diskey-sync"}, replicas...)
-					}
-					if !startStore(mode, "sync", action...) {
-						os.Exit(1)
-					}
-					runner.sayOutput(exec.Command(bench+"/bin/synchronous-writes", slices.Concat(connection,
-						[]string{"-seconds", environment("SYNCSECS", "10"), "-label", mode + " r" + strconv.Itoa(round)})...), tag+" ", "", true)
-					reply("stop")
 				}
 			}
 		case "operation-benchmark":

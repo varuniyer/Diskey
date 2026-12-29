@@ -170,25 +170,6 @@ func serverAction(arguments []string) {
 			if createCredential(os.Stderr, diskeyPort, authority...) != nil {
 				os.Exit(1)
 			}
-		case "diskey-sync":
-			requireArguments(arguments, 3)
-			// The primary answers no write before the replica is up to date, so the replica starts before the project's credential is set.
-			launch(bench+"/bin/diskey", slices.Concat(diskey, tls, []string{"-replication-password-hash", bench + "/replhash", "-replication-networks", "172.31.0.0/16", "-synchronous-replicas", "1"})...)
-			awaitPort(diskeyPort)
-			if err := os.WriteFile(bench+"/replica.ip", []byte(arguments[2]+"\n"), 0o644); err != nil {
-				fail(err)
-			}
-			body, err := fetch(actionURL(arguments[2], "start-replica", readValue(bench+"/ip")), 60*time.Second)
-			if err != nil {
-				fail("The replica did not start.")
-			}
-			os.Stdout.Write(body)
-			for attempt := 1; createCredential(io.Discard, diskeyPort, authority...) != nil; attempt++ {
-				if attempt == 120 {
-					fail("The replica never became up to date.")
-				}
-				time.Sleep(time.Second)
-			}
 		case "valkey-always":
 			launch(bench+"/bin/valkey-server", "--port", "0", "--tls-port", valkeyPort, "--tls-cert-file", bench+"/server.pem", "--tls-key-file", bench+"/server.key", "--tls-ca-cert-file", bench+"/pub/ca.pem",
 				"--tls-auth-clients", "no", "--bind", "0.0.0.0", "--protected-mode", "no", "--dir", data, "--appendonly", "yes", "--appendfsync", "always", "--save", "")
@@ -251,33 +232,11 @@ func serverAction(arguments []string) {
 		fmt.Printf("kernel=%s nproc=%d mem_kb=%s fs=%s %s %s %s diskey=%s selinux=%s postgresql=%s sqlite=%s\n", readValue("/proc/sys/kernel/osrelease"), runtime.NumCPU(), memory,
 			strings.ReplaceAll(reportedOutput("findmnt", "-no", "FSTYPE,OPTIONS", "-T", storeVolume), " ", ":"), underscored(valkey[:min(len(valkey), 40)]), underscored(etcd),
 			underscored(reportedOutput(storeVolume+"/go/bin/go", "version")), reportedOutput("git", "-C", repositoryPath, "rev-parse", "--short", "HEAD"), reportedOutput("getenforce"), underscored(reportedOutput("postgres", "--version")), reportedOutput("rpm", "-q", "sqlite-libs"))
-	case "start-replica":
-		requireArguments(arguments, 2)
-		primary := arguments[1]
-		freshData()
-		for name, path := range map[string]string{"ca.pem": bench + "/primary-ca.pem", "replpw": bench + "/replpw"} {
-			if err := download(fileURL(primary, name), path, 0); err != nil {
-				fail(err)
-			}
-		}
-		if err := os.Chmod(bench+"/replpw", 0o600); err != nil {
-			fail(err)
-		}
-		launch(bench+"/bin/diskey", slices.Concat(diskey, []string{"-replica-of", primary + ":" + diskeyPort, "-replica-password-file", bench + "/replpw", "-replica-certificate-authority-file", bench + "/primary-ca.pem", "-replica-synchronous"}, tls)...)
-		awaitPort(diskeyPort)
-		fmt.Println("The replica started.")
 	case "netreset":
 		_ = exec.Command("nft", "reset", "counters", "table", "inet", "bench").Run()
 		fmt.Println("The network counters were reset.")
 	case "stop":
 		line := statisticsLine()
-		replicaFile := bench + "/replica.ip"
-		if replica, err := os.ReadFile(replicaFile); err == nil {
-			if _, err := fetch(actionURL(strings.TrimSpace(string(replica)), "stop"), 120*time.Second); err != nil {
-				fmt.Fprintln(os.Stderr, err)
-			}
-			removeAll(replicaFile)
-		}
 		if started, err := os.ReadFile(processFile); err == nil {
 			sessionID := strings.TrimSpace(string(started))
 			if err := syscall.Kill(int(integer(sessionID)), syscall.SIGTERM); err != nil {
@@ -356,19 +315,6 @@ func serverAction(arguments []string) {
 		}
 		runner.say("I " + runner.tag + " The " + runner.database + " in-process run is done.")
 		finish(runner, "in-process.done")
-	case "syncinprocess-run":
-		runner := tagged()
-		emptyResults()
-		directories := []string{data + "/inprocess", "/dev/shm/inprocess"}
-		makeDirectories(directories...)
-		for _, directory := range directories {
-			runner.say("I " + runner.tag + " The synchronous in-process run is on " + directory + ", which is " + strings.ReplaceAll(reportedOutput("findmnt", "-no", "FSTYPE,SOURCE", "-T", directory), " ", ":") + ".")
-			test := exec.Command("go", "test", "-timeout", "60m", "-run", "TestMeasureSynchronousWrites", "-v", ".")
-			test.Dir, test.Env = repositoryPath, append(os.Environ(), "DISKEY_MEASURE=1", "TMPDIR="+directory)
-			runner.sayOutput(test, "Y "+runner.tag+" "+directory+" ", "RESULT", true)
-		}
-		runner.say("I " + runner.tag + " The synchronous in-process run is done.")
-		finish(runner, "syncinprocess.done")
 	case "readbuffers-run":
 		runner := tagged()
 		emptyResults()

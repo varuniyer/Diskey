@@ -10,7 +10,7 @@ import (
 
 // manageInstances creates, lists, and removes the EC2 resources of the benchmark. The aws command takes its
 // credentials from the environment.
-// benchmark ec2 sg | loadgen COMMIT | server COMMIT LOADGEN_IP TYPE NAME TAG PLAN STORE [REPLICA_IP] | ip ID | list | console ID | clean
+// benchmark ec2 sg | loadgen COMMIT | server COMMIT LOADGEN_IP TYPE NAME TAG PLAN STORE | ip ID | list | console ID | clean
 func manageInstances(arguments []string) {
 	required := func(name, meaning string) string {
 		value := os.Getenv(name)

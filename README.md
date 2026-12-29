@@ -118,7 +118,7 @@ go-ycsb ran workloads A to F with 64 threads over 500,000 records of 1 KB agains
 | Valkey | 12,380 ± 115 | 17,034 ± 156 | 154,532 ± 1,761 | 16,946 ± 56 | 13,380 ± 195 |
 | PostgreSQL | 16,026 ± 306 | 24,764 ± 747 | 26,788 ± 476 | 26,242 ± 549 | 20,143 ± 881 |
 
-Workload E, the scan workload, reached 4,486 ± 63 for Diskey, 46 ± 3 for etcd, and 5,498 ± 169 for PostgreSQL, and go-ycsb's Redis binding returns an error for scans. At 64 threads PostgreSQL's rate was the highest of the four on workloads A, E, and F, Diskey's on workloads B and D, and Valkey's on workload C. At one thread Diskey's rate was the lowest of the four on workloads A, B, D, and F, where each of its writes waits for two syncs and a 2-millisecond group-commit window. The benchmark page holds the 1-thread and 64-thread runs, the in-process stores, which include SQLite, the four-processor runs, the synchronous writes across two instances, and the bytes that each extended operation saves (see [Benchmarks](docs/benchmarks.md)).
+Workload E, the scan workload, reached 4,486 ± 63 for Diskey, 46 ± 3 for etcd, and 5,498 ± 169 for PostgreSQL, and go-ycsb's Redis binding returns an error for scans. At 64 threads PostgreSQL's rate was the highest of the four on workloads A, E, and F, Diskey's on workloads B and D, and Valkey's on workload C. At one thread Diskey's rate was the lowest of the four on workloads A, B, D, and F, where each of its writes waits for two syncs and a 2-millisecond group-commit window. The benchmark page holds the 1-thread and 64-thread runs, the in-process stores, which include SQLite, the four-processor runs, and the bytes that each extended operation saves (see [Benchmarks](docs/benchmarks.md)).
 
 ## Documentation
 
@@ -134,5 +134,5 @@ Workload E, the scan workload, reached 4,486 ± 63 for Diskey, 46 ± 3 for etcd,
 - [Backup](docs/backup.md) states what a backup of the store is and which functions write and verify one.
 - [Limits](docs/limits.md) states what the store costs in memory, at its start, and at each commit and checkpoint, and the server's limits on connections and frames.
 - [Comparison](docs/comparison.md) cites the source of each cell of the comparison table and defines its rows.
-- [Benchmarks](docs/benchmarks.md) states the setup of the go-ycsb runs and reports the 1-thread and 64-thread runs, the in-process stores, the four-processor runs, load speed, syncs, the bytes and latency of each extended operation, and the rate of synchronous writes.
+- [Benchmarks](docs/benchmarks.md) states the setup of the go-ycsb runs and reports the 1-thread and 64-thread runs, the in-process stores, the four-processor runs, load speed, syncs, and the bytes and latency of each extended operation.
 - [Layout](docs/layout.md) names the files of the repository.

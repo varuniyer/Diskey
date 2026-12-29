@@ -55,7 +55,7 @@ func hashAtTerminal(password, path string) error {
 
 // prepareInstance installs what an instance of the benchmark needs and builds its programs from the clone of this
 // repository that user data made: benchmark prepare-instance loadgen, or
-// benchmark prepare-instance server LOADGEN_IP NAME TAG PLAN STORE [REPLICA_IP].
+// benchmark prepare-instance server LOADGEN_IP NAME TAG PLAN STORE.
 func prepareInstance(arguments []string) {
 	requireArguments(arguments, 1)
 	role := arguments[0]
@@ -83,7 +83,7 @@ func prepareInstance(arguments []string) {
 	arguments = arguments[1:]
 	// A server that lacks arguments fails before anything is installed.
 	if role == "server" && len(arguments) < 5 {
-		check(fmt.Errorf("The server role takes the arguments LOADGEN_IP NAME TAG PLAN STORE [REPLICA_IP]."))
+		check(fmt.Errorf("The server role takes the arguments LOADGEN_IP NAME TAG PLAN STORE."))
 	}
 	must := func(name string, arguments ...string) { check(run(name, arguments...)) }
 	read := func(name string, arguments ...string) string {
@@ -167,7 +167,7 @@ func prepareInstance(arguments []string) {
 	runIn("src-ycsb", "go", "mod", "edit", "-require=github.com/varuniyer/diskey/benchmark@v0.0.0", "-replace=github.com/varuniyer/diskey/benchmark="+repositoryPath+"/benchmark", "-require=github.com/varuniyer/diskey@v0.0.0", "-replace=github.com/varuniyer/diskey="+repositoryPath)
 	// The SQLite binding links the system's library, so go-ycsb alone builds with cgo.
 	runIn("src-ycsb", "env", "CGO_ENABLED=1", "go", "build", "-tags", "libsqlite3", "-o", bench+"/bin/", "./cmd/go-ycsb")
-	runIn(repositoryPath+"/benchmark", "go", "build", "-o", bench+"/bin/", "./cmd/benchmark", "./cmd/server-control-endpoint", "./cmd/operation-benchmark", "./cmd/create-project-credential", "./cmd/synchronous-writes")
+	runIn(repositoryPath+"/benchmark", "go", "build", "-o", bench+"/bin/", "./cmd/benchmark", "./cmd/server-control-endpoint", "./cmd/operation-benchmark", "./cmd/create-project-credential")
 	if role == "server" {
 		runIn(repositoryPath, "go", "build", "-o", bench+"/bin/diskey", ".")
 		const etcdVersion = "v3.7.5"
@@ -201,9 +201,7 @@ func prepareInstance(arguments []string) {
 		write(bench+"/adminpw", password())
 		write(bench+"/pub/projpw", password())
 		must("cp", bench+"/server.pem", bench+"/server.key", bench+"/pub/")
-		write(bench+"/pub/replpw", password())
 		check(hashAtTerminal(readValue(bench+"/adminpw"), bench+"/adminhash"))
-		check(hashAtTerminal(readValue(bench+"/pub/replpw"), bench+"/replhash"))
 		ports := diskeyPort + ", " + valkeyPort + ", " + etcdPort + ", " + postgresqlPort
 		must("nft", "add", "table", "inet", "bench")
 		must("nft", "add chain inet bench in { type filter hook input priority 0; }")
@@ -222,12 +220,10 @@ func prepareInstance(arguments []string) {
 
 	tag, plan, store := arguments[2], arguments[3], arguments[4]
 	switch plan {
-	case "in-process", "syncinprocess", "readbuffers":
+	case "in-process", "readbuffers":
 		_, err := startSession(bench+"/out/"+plan+".log", bench+"/bin/benchmark", "server", plan+"-run", tag, store)
 		check(err)
 		note("The " + plan + " run is started.")
-		return
-	case "replica":
 		return
 	case "loopback":
 		// For this plan the tag is loopback's INDEX and the store is its DESIGN.
@@ -236,7 +232,7 @@ func prepareInstance(arguments []string) {
 		return
 	}
 	for {
-		body, err := fetch(actionURL(arguments[0], append([]string{"run-plan", arguments[1], tag, address, plan, store}, arguments[5:]...)...), 10*time.Second)
+		body, err := fetch(actionURL(arguments[0], "run-plan", arguments[1], tag, address, plan, store), 10*time.Second)
 		if err == nil {
 			os.Stdout.Write(body)
 			break
