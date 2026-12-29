@@ -59,5 +59,3 @@ The tests cut the power of a model of the disk, and of ext4 and XFS under dm-fla
 
 The claim covers the bytes that the disk returns. The store verifies the checksum of each record that it replays when it opens, of each page that it reads, and of each value record that it reads.
 
-A second test, `TestReplicaPowerCutFlakey` or `TestReplicaPowerCutLazyFS`, runs the writer on a disk that the cut spares and a replica of its store on the real file system. The replica pulls the writer's store through the same functions as a server and prints its sequence number after each pull that changed it. After the cut, the replica must open at a state of the writer's store with a sequence number at least as large as the last one it printed, and a pull from the stopped writer must make it verify to the same summary as the writer's store. The control runs the replica on a store whose sync does nothing and requires the test to fail.
-

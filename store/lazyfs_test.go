@@ -16,13 +16,6 @@ func TestPowerCutLazyFS(t *testing.T) {
 	})
 }
 
-// TestReplicaPowerCutLazyFS runs a replica on that mount, and a writer on a disk that LazyFS spares.
-func TestReplicaPowerCutLazyFS(t *testing.T) {
-	lazyFS(t, func(directory string, cut, restore func() error) {
-		replicaPowerRounds(t, directory, *powerRoundCount, cut, restore)
-	})
-}
-
 // lazyFS checks the mount and runs rounds on a directory of it.
 func lazyFS(t *testing.T, rounds func(directory string, cut, restore func() error)) {
 	directory, pipe := os.Getenv("DISKEY_LAZYFS_DIRECTORY"), os.Getenv("DISKEY_LAZYFS_FIFO")

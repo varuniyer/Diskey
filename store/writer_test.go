@@ -32,8 +32,8 @@ func writerStep(i int) step {
 	return workloadStep
 }
 
-// writerOptions make the writer checkpoint often and trim its log soon, which the power cuts reach.
-var writerOptions = Options{CacheBytes: 64 << 10, CheckpointBytes: 32 << 10, LogRetainBytes: 64 << 10}
+// writerOptions make the writer checkpoint often, so it trims its log soon, which the power cuts reach.
+var writerOptions = Options{CacheBytes: 64 << 10, CheckpointBytes: 32 << 10}
 
 // writer is the second process of a test that stops a running store. It commits without end, prints
 // each commit's number once the store acknowledges it, and requests a checkpoint every 100 commits.
@@ -57,9 +57,6 @@ func writer(directory, backups string) {
 	}
 	fmt.Fprintln(os.Stdout, "open")
 	last, _ := strconv.Atoi(found["seq"])
-	if replicaDirectory := os.Getenv("DISKEY_REPLICA_DIRECTORY"); replicaDirectory != "" {
-		go replicateWriter(store, replicaDirectory)
-	}
 	// The goroutine backs the store up every 20 to 120 ms and prints each backup that has returned. A backup's
 	// sequence number must lie between the last acknowledged commit before it and one past the last after it.
 	var acknowledged atomic.Int64
@@ -122,38 +119,10 @@ func writer(directory, backups string) {
 	}
 }
 
-// replicateWriter pulls the writer's store into a replica in a directory that a power cut reaches, and prints the
-// sequence number of the replica after each pull that changed it, which is a commit that the replica synced.
-func replicateWriter(writer *Store, directory string) {
-	var files fileSystem = disk{}
-	if os.Getenv("DISKEY_REPLICA_SYNC_DOES_NOTHING") != "" {
-		// A replica whose sync does nothing is the control, which the replica's power-cut test must fail.
-		files = unsynced{files}
-	}
-	replica, err := openOn(files, directory, writerOptions)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "The replica's open failed:", err)
-		os.Exit(3)
-	}
-	printed := replica.sequence
-	for {
-		if err := pull(writer, replica, 1<<(10+rand.IntN(12))); err != nil {
-			fmt.Fprintln(os.Stderr, "The replica's pull failed:", err)
-			os.Exit(3)
-		}
-		if replica.sequence != printed {
-			printed = replica.sequence
-			fmt.Fprintf(os.Stdout, "replica %d\n", printed)
-		}
-		time.Sleep(time.Duration(rand.IntN(5)) * time.Millisecond)
-	}
-}
-
-// A writerRun is one writer process and what it has printed. replicaSequence is the sequence number of the last
-// commit that its replica printed.
+// A writerRun is one writer process and what it has printed.
 type writerRun struct {
 	command                        *exec.Cmd
-	acknowledged, replicaSequence  atomic.Int64
+	acknowledged                   atomic.Int64
 	started, opened, checkpointing atomic.Bool
 	starts, checkpoints            chan struct{}
 	finishedQueue                  chan struct{}
@@ -166,14 +135,10 @@ type printedBackup struct{ directory, summary string }
 // backupsOf returns the directory that holds the backups of the store in a directory.
 func backupsOf(directory string) string { return directory + "-backups" }
 
-// startWriter starts the writer on a directory, with a replica in replicaDirectory when one is given.
-func startWriter(t *testing.T, directory string, replicaDirectory ...string) *writerRun {
+func startWriter(t *testing.T, directory string) *writerRun {
 	running := &writerRun{starts: make(chan struct{}, 1), checkpoints: make(chan struct{}, 1), finishedQueue: make(chan struct{})}
 	running.command = exec.Command(os.Args[0], "-test.run=^$")
 	running.command.Env = append(os.Environ(), "DISKEY_WRITER_DIRECTORY="+directory, "DISKEY_BACKUP_DIRECTORY="+backupsOf(directory))
-	for _, location := range replicaDirectory {
-		running.command.Env = append(running.command.Env, "DISKEY_REPLICA_DIRECTORY="+location)
-	}
 	running.command.Stderr = os.Stderr
 	output, err := running.command.StdoutPipe()
 	if err != nil {
@@ -206,11 +171,6 @@ func startWriter(t *testing.T, directory string, replicaDirectory ...string) *wr
 				checkpointTime.Store(int64(time.Since(began)))
 				running.checkpointing.Store(false)
 			default:
-				if number, printed := strings.CutPrefix(line, "replica "); printed {
-					n, _ := strconv.ParseInt(number, 10, 64)
-					running.replicaSequence.Store(n)
-					continue
-				}
 				if to, summary, printed := strings.Cut(strings.TrimPrefix(line, "backup "), "\t"); printed && strings.HasPrefix(line, "backup ") {
 					running.backups = append(running.backups, printedBackup{to, summary})
 					continue

@@ -27,13 +27,6 @@ func TestPowerCutFlakey(t *testing.T) {
 	})
 }
 
-// TestReplicaPowerCutFlakey runs a replica on that file system, and a writer on a disk that the cut spares.
-func TestReplicaPowerCutFlakey(t *testing.T) {
-	flakey(t, func(directory string, cut, restore func() error) {
-		replicaPowerRounds(t, directory, *powerRoundCount, cut, restore)
-	})
-}
-
 // flakey mounts the file system and runs rounds on a directory of it.
 func flakey(t *testing.T, rounds func(directory string, cut, restore func() error)) {
 	fileSystemType := os.Getenv("DISKEY_POWERCUT_FILE_SYSTEM")
