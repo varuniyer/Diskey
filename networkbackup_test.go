@@ -1,19 +1,60 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/binary"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/varuniyer/diskey/store"
 )
+
+// backupReplies sends a backup request and returns the replies through the one that ends the backup.
+func backupReplies(t *testing.T, client *testClient) (replies [][]byte) {
+	t.Helper()
+	if err := client.send([]byte{operationBackup}); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		reply, err := client.receive()
+		if err != nil || len(reply) < 2 || reply[0] != statusOK {
+			t.Fatalf("reply %d of a backup is %q, %v", len(replies), reply, err)
+		}
+		if replies = append(replies, bytes.Clone(reply)); reply[1] == partEnd {
+			return replies
+		}
+	}
+}
+
+// emptyDirectory returns a new directory to back up into.
+func emptyDirectory(t *testing.T) string {
+	t.Helper()
+	to := filepath.Join(t.TempDir(), "backup")
+	if err := os.Mkdir(to, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return to
+}
+
+// expectNoFiles requires a failed backup to leave its directory empty and nothing beside it.
+func expectNoFiles(t *testing.T, to string) {
+	t.Helper()
+	for directory, entries := range map[string]int{filepath.Dir(to): 1, to: 0} {
+		held, err := os.ReadDir(directory)
+		expectEqual(t, err, nil)
+		expectEqual(t, len(held), entries)
+	}
+}
 
 func backupOfServer(t *testing.T, address string) (to string) {
 	t.Helper()
@@ -59,9 +100,202 @@ func expectValues(t *testing.T, directory string, values map[string][]byte) {
 }
 
 func TestANetworkBackupHoldsTheServersKeys(t *testing.T) {
-	for _, trimmed := range []bool{false, true} {
-		t.Run(fmt.Sprintf("trimmed log %v", trimmed), func(t *testing.T) {
+	for _, checkpointed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("after a checkpoint %v", checkpointed), func(t *testing.T) {
 			opened, err := store.Open(t.TempDir(), store.Options{CacheBytes: 1 << 20, CheckpointBytes: 1 << 30})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { opened.Close() })
+			runningServer, address := serveStore(t, opened, nil, keepLimits)
+			admitBackups(t, runningServer)
+			client := newProject(t, address, nil, "one")
+			large := make([]byte, 3<<20)
+			rand.Read(large)
+			values := map[string][]byte{"small": []byte("value"), "large": large}
+			for key, value := range values {
+				client.must(t, statusOK, putRequest(key, string(value)))
+			}
+			if checkpointed {
+				if err := opened.Checkpoint(); err != nil {
+					t.Fatal(err)
+				}
+				values["after"] = []byte("the checkpoint")
+				client.must(t, statusOK, putRequest("after", "the checkpoint"))
+			}
+			expectValues(t, backupOfServer(t, address), values)
+		})
+	}
+}
+
+// TestANetworkBackupUnderWritesHoldsAPrefix backs a server up while a writer commits and the store checkpoints. The
+// writer's commit i puts the key i and writes i into "last", so a backup that holds a state of the server holds
+// each key up to its "last", which is at or after the last commit that was acknowledged before the backup.
+func TestANetworkBackupUnderWritesHoldsAPrefix(t *testing.T) {
+	opened, err := store.Open(t.TempDir(), store.Options{CacheBytes: 1 << 16, CheckpointBytes: 1 << 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { opened.Close() })
+	runningServer, address := serveStore(t, opened, nil, keepLimits)
+	admitBackups(t, runningServer)
+	newProject(t, address, nil, "one")
+	writer := login(t, address, nil, "one", "one password")
+	value := func(i int) string { return strings.Repeat(fmt.Sprintf("%06d", i), 1+i%7*i%11*40) }
+	var acknowledged atomic.Int64
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for i := 1; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			// Each round replaces the value of one key, so value files die while backups read them.
+			requests := [][]byte{putRequest(fmt.Sprint("k", i), value(i)), putRequest("replaced", value(i)), putRequest("last", fmt.Sprint(i))}
+			for _, request := range requests {
+				if reply, err := writer.call(request); err != nil || reply[0] != statusOK {
+					t.Errorf("a put answered %q, %v", reply, err)
+					return
+				}
+			}
+			acknowledged.Store(int64(i))
+		}
+	}()
+	defer func() { close(stop); <-stopped }()
+	for acknowledged.Load() < 50 {
+		time.Sleep(time.Millisecond)
+	}
+	for range 8 {
+		before := int(acknowledged.Load())
+		to := backupOfServer(t, address)
+		restored, err := store.Open(to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectEqual(t, restored.View(func(reader store.Reader) error {
+			get := func(key string) string {
+				held, _, _, err := reader.Get(append(projectPrefix("one"), key...))
+				expectEqual(t, err, nil)
+				return string(held)
+			}
+			last, err := strconv.Atoi(get("last"))
+			if err != nil || last < before {
+				t.Fatalf("the backup ends at commit %d, %v, and %d were acknowledged before it", last, err, before)
+			}
+			for i := 1; i <= last; i++ {
+				if held := get(fmt.Sprint("k", i)); held != value(i) {
+					t.Fatalf("the backup ends at commit %d and holds %d bytes for the key of commit %d", last, len(held), i)
+				}
+			}
+			return nil
+		}), nil)
+		expectEqual(t, restored.Close(), nil)
+	}
+}
+
+// replayingServer sends reply as it stands, so a test can cut or alter a real backup.
+func replayingServer(t *testing.T, reply []byte) (address string) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		socket, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer socket.Close()
+		reader := bufio.NewReader(socket)
+		if _, _, err := readFrame(reader, maxHelloBytes, nil); err != nil {
+			return
+		}
+		socket.Write([]byte{0, 0, 0, 1, statusOK})
+		if _, _, err := readFrame(reader, maxHelloBytes, nil); err != nil {
+			return
+		}
+		socket.Write(reply)
+	}()
+	return listener.Addr().String()
+}
+
+// TestACutOrRefusedBackupLeavesNoFiles replays the replies of a backup up to each reply and into it, and then
+// ends the connection or answers that the backup failed. Only the whole run of replies makes a backup.
+func TestACutOrRefusedBackupLeavesNoFiles(t *testing.T) {
+	opened, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { opened.Close() })
+	runningServer, address := serveStore(t, opened, nil, keepLimits)
+	admitBackups(t, runningServer)
+	client := newProject(t, address, nil, "one")
+	client.must(t, statusOK, putRequest("large", strings.Repeat("x", 100_000)))
+	expectEqual(t, opened.Checkpoint(), nil)
+	client.must(t, statusOK, putRequest("small", "v"))
+	replies := backupReplies(t, login(t, address, nil, backupName, backupPassword))
+	var stream []byte
+	for i, reply := range replies {
+		frame := appendBytes(nil, reply)
+		for name, cut := range map[string][]byte{
+			"before":         stream,
+			"in its length":  append(slices.Clip(stream), frame[:2]...),
+			"in its body":    append(slices.Clip(stream), frame[:len(frame)-1]...),
+			"with a failure": appendBytes(slices.Clip(stream), append([]byte{statusFailed}, "a disk failed"...)),
+		} {
+			to := emptyDirectory(t)
+			if _, err := backupFrom(context.Background(), replayingServer(t, cut), backupPassword, "", to); err == nil {
+				t.Fatalf("a backup that ended %s reply %d of %d succeeded", name, i, len(replies))
+			}
+			expectNoFiles(t, to)
+		}
+		stream = append(stream, frame...)
+	}
+	for name, wrong := range map[string][]byte{
+		"a file of no kind":    appendBytes(nil, []byte{statusOK, partFile, 9, 0, 0, 0, 0, 0, 0, 0, 0}),
+		"a short file reply":   appendBytes(nil, []byte{statusOK, partFile, store.TreeFile}),
+		"data before any file": appendBytes(nil, []byte{statusOK, partData, 1}),
+		"an end without files": appendBytes(nil, []byte{statusOK, partEnd}),
+		"a part of no kind":    appendBytes(appendBytes(nil, replies[0]), []byte{statusOK, 0}),
+		"every file twice":     append(slices.Clip(stream[:len(stream)-6]), stream...),
+	} {
+		to := emptyDirectory(t)
+		if _, err := backupFrom(context.Background(), replayingServer(t, wrong), backupPassword, "", to); err == nil {
+			t.Errorf("%s made a backup", name)
+		}
+		expectNoFiles(t, to)
+	}
+	to := emptyDirectory(t)
+	summary, err := backupFrom(context.Background(), replayingServer(t, stream), backupPassword, "", to)
+	expectEqual(t, err, nil)
+	verified, err := store.Verify(to)
+	expectEqual(t, err, nil)
+	expectEqual(t, verified, summary)
+}
+
+// TestANetworkBackupOfDamagedFilesFails flips bytes of a served store's log, value file, and tree, and requires
+// each backup to fail and leave no files.
+func TestANetworkBackupOfDamagedFilesFails(t *testing.T) {
+	for name, damage := range map[string]struct {
+		pattern string
+		offsets func(size int) []int
+	}{
+		"the log":      {"*.log", func(int) []int { return []int{13} }},
+		"a value file": {"*.val", func(size int) []int { return []int{size / 2} }},
+		"the tree's pages": {"data.btree", func(size int) (offsets []int) {
+			for offset := 2*16<<10 + 20; offset < size; offset += 16 << 10 {
+				offsets = append(offsets, offset)
+			}
+			return offsets
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := t.TempDir()
+			// A store that retains no earlier segment keeps one log file.
+			opened, err := store.Open(data, store.Options{CacheBytes: 1 << 20, CheckpointBytes: 1 << 30})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -71,61 +305,56 @@ func TestANetworkBackupHoldsTheServersKeys(t *testing.T) {
 			client := newProject(t, address, nil, "one")
 			large := make([]byte, 100_000)
 			rand.Read(large)
-			values := map[string][]byte{"small": []byte("value"), "large": large}
-			for key, value := range values {
-				client.must(t, statusOK, putRequest(key, string(value)))
+			client.must(t, statusOK, putRequest("large", string(large)))
+			expectEqual(t, opened.Checkpoint(), nil)
+			client.must(t, statusOK, putRequest("first", "v"))
+			client.must(t, statusOK, putRequest("second", "v"))
+			files, err := filepath.Glob(filepath.Join(data, damage.pattern))
+			if err != nil || len(files) != 1 {
+				t.Fatalf("the files are %v, %v", files, err)
 			}
-			if trimmed {
-				if err := opened.Checkpoint(); err != nil {
-					t.Fatal(err)
-				}
-				values["after"] = []byte("the checkpoint")
-				client.must(t, statusOK, putRequest("after", "the checkpoint"))
-			}
-			read, err := opened.ReadLog(0, 0, nil, 1<<20)
+			content, err := os.ReadFile(files[0])
 			expectEqual(t, err, nil)
-			expectEqual(t, read.State == store.LogTrimmed, trimmed)
-			expectValues(t, backupOfServer(t, address), values)
+			for _, offset := range damage.offsets(len(content)) {
+				content[offset] ^= 1
+			}
+			expectEqual(t, os.WriteFile(files[0], content, 0o600), nil)
+			to := emptyDirectory(t)
+			if _, err := backupFrom(context.Background(), address, backupPassword, "", to); err == nil {
+				t.Fatal("a backup of the damaged store succeeded")
+			}
+			expectNoFiles(t, to)
 		})
 	}
 }
 
-func TestANetworkBackupEndsWhileWritesGoOn(t *testing.T) {
-	_, address := startBackupServer(t, nil, keepLimits)
+// TestAStalledBackupEnds requires the server to end a backup whose client stops reading, which frees its slot.
+func TestAStalledBackupEnds(t *testing.T) {
+	runningServer, address := startBackupServer(t, nil, func(serverLimits *limits) { serverLimits.stallTimeout = 200 * time.Millisecond })
 	client := newProject(t, address, nil, "one")
-	client.must(t, statusOK, putRequest("before", "the backup"))
-	writer := login(t, address, nil, "one", "one password")
-	stop, stopped := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(stopped)
-		for i := 0; ; i++ {
-			select {
-			case <-stop:
-				return
-			default:
-				writer.call(putRequest(fmt.Sprint("during ", i), "x"))
+	large := make([]byte, 8<<20)
+	for i := range 4 {
+		rand.Read(large)
+		client.must(t, statusOK, putRequest(fmt.Sprint("large", i), string(large)))
+	}
+	backupClient := login(t, address, nil, backupName, backupPassword)
+	expectEqual(t, backupClient.send([]byte{operationBackup}), nil)
+	for _, running := range []int{1, 0} {
+		for deadline := time.Now().Add(20 * time.Second); len(runningServer.backups) != running; time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("the server sends %d backups, and the test expects %d", len(runningServer.backups), running)
 			}
 		}
-	}()
-	defer func() { close(stop); <-stopped }()
-	expectValues(t, backupOfServer(t, address), map[string][]byte{"before": []byte("the backup")})
+	}
 }
 
-func TestAFailedNetworkBackupLeavesNoFiles(t *testing.T) {
+func TestAFailedLoginLeavesNoFiles(t *testing.T) {
 	_, address := startBackupServer(t, nil, keepLimits)
-	directory := t.TempDir()
-	to := filepath.Join(directory, "backup")
-	if err := os.Mkdir(to, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	to := emptyDirectory(t)
 	if _, err := backupFrom(context.Background(), address, "a wrong password", "", to); err == nil {
 		t.Fatal("a wrong password made a backup")
 	}
-	for name, entries := range map[string]int{directory: 1, to: 0} {
-		held, err := os.ReadDir(name)
-		expectEqual(t, err, nil)
-		expectEqual(t, len(held), entries)
-	}
+	expectNoFiles(t, to)
 }
 
 func TestANetworkBackupLogsInOverTLSToTheCertificateItTrusts(t *testing.T) {
@@ -199,40 +428,4 @@ func TestANetworkBackupUsesTLSBeyondTheLoopback(t *testing.T) {
 	if _, err := encryptionFor("no port", ""); err == nil {
 		t.Error("an address without a port was accepted")
 	}
-}
-
-// backupReplies sends a backup request and returns the replies through the one that ends the backup.
-func backupReplies(t *testing.T, client *testClient) (replies [][]byte) {
-	t.Helper()
-	if err := client.send([]byte{operationBackup}); err != nil {
-		t.Fatal(err)
-	}
-	for {
-		reply, err := client.receive()
-		if err != nil || len(reply) < 2 || reply[0] != statusOK {
-			t.Fatalf("reply %d of a backup is %q, %v", len(replies), reply, err)
-		}
-		if replies = append(replies, bytes.Clone(reply)); reply[1] == partEnd {
-			return replies
-		}
-	}
-}
-
-// TestTheServerSendsABackup rebuilds a store from the replies to a backup request and requires it to verify.
-func TestTheServerSendsABackup(t *testing.T) {
-	_, address := startBackupServer(t, nil, keepLimits)
-	newProject(t, address, nil, "one").must(t, statusOK, putRequest("a", "1"))
-	to := t.TempDir()
-	backup, err := store.NewBackup(to)
-	expectEqual(t, err, nil)
-	replies := backupReplies(t, login(t, address, nil, backupName, backupPassword))
-	for i := 0; replies[i][1] == partFile; {
-		kind, number, content := replies[i][2], binary.BigEndian.Uint64(replies[i][3:]), []byte{}
-		for i++; replies[i][1] == partData; i++ {
-			content = append(content, replies[i][2:]...)
-		}
-		expectEqual(t, backup.Add(kind, number, bytes.NewReader(content)), nil)
-	}
-	_, err = backup.Finish()
-	expectEqual(t, err, nil)
 }

@@ -31,7 +31,6 @@ const (
 	concurrentStreamReads  = 4
 	backupChunkBytes       = 1 << 20
 	concurrentBackups      = 4
-	maxStreamReplyBytes    = 128 << 20
 	scanPage               = 1024
 	maxKeptFrameBytes      = 64 << 10
 	largeBytes             = 256 << 10

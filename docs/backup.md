@@ -2,17 +2,17 @@
 
 ## What a Backup Is
 
-A backup is a directory that holds the tree of the source's last checkpoint, the value files that it names, and the log after it, through the last marker of each segment. `Backup` takes a shared `flock` on `data.btree` while it reads. The server's checkpoints then append to the tree and keep its free pages, the value files that they drop, and the whole log, so a backup reads a consistent state while a server has the store open. It opens the files read-only and leaves the directory lock to the server (see [File Formats and Recovery](format.md)).
+A backup is a directory that holds the tree of the source's last checkpoint, the value files that it names, and the log after it, through the last marker of each segment. A backup takes a shared `flock` on `data.btree` while it reads. The server's checkpoints then append to the tree and keep its free pages, the value files that they drop, and the whole log, so a backup reads a consistent state while a server has the store open. It opens the files read-only and leaves the directory lock to the server (see [File Formats and Recovery](format.md)).
 
-A backup holds every commit that the store acknowledged before `Backup` read the size of the last segment (see [Commits](format.md#commits)) and can hold one more, a commit whose marker the page cache holds and that the store is still waiting to acknowledge. A power cut at that moment could leave the same state (see [Durability](durability.md)). A commit that the server answered with an error and logged as `A commit failed` is part of a backup when its marker reached the page cache.
+A backup holds every commit that the store acknowledged before the backup read where the log's segments end, which it does before it copies a file, (see [Commits](format.md#commits)) and can hold one more, a commit whose marker the page cache holds and that the store is still waiting to acknowledge. A power cut at that moment could leave the same state (see [Durability](durability.md)). A commit that the server answered with an error and logged as `A commit failed` is part of a backup when its marker reached the page cache.
 
 ## Go Functions
 
 `store.Backup(data, to)` takes the directory `data` of a store and an existing empty directory `to`, and returns a `Summary`. It writes the tree to `data.btree.tmp` and each value file and segment under its own name, all with mode 0600, syncs them, verifies the result, syncs `to`, renames the tree to `data.btree`, and syncs `to` again. An interrupted backup leaves its directory without `data.btree`, so the directory fails to verify. A failure removes what the backup wrote.
 
-`store.Verify(directory)` returns a `Summary` for a directory's store. It checks every page that the checkpoint reaches, the order of the keys, the number of keys that each inner node states, that each page is in use or free, the size of each value file, each large value's record, each file's count of dead bytes, and every record of the log after the checkpoint. It returns an error for damage and for a segment that ends anywhere but at a marker.
+`Store.SendBackup` passes each of those files of an open store to a function, and `NewBackup` returns the `BackupWriter` that takes them. `Backup` joins the two, and a network backup puts the connection between them (see [Network Backup](#network-backup)).
 
-`Store.SendBackup(add)` passes each file that a backup of an open store holds to `add`, as a kind, a number, and a reader. `NewBackup(to)` returns a `BackupWriter` for an existing empty directory. Its `Add` takes those three. Its `Finish` verifies the files and renames the tree. Its `Abort` removes what an unfinished backup wrote. `Backup` joins the two.
+`store.Verify(directory)` returns a `Summary` for a directory's store. It checks every page that the checkpoint reaches, the order of the keys, the number of keys that each inner node states, that each page is in use or free, the size of each value file, each large value's record, each file's count of dead bytes, and every record of the log after the checkpoint. It returns an error for damage and for a segment that ends anywhere but at a marker.
 
 ## Commands
 
@@ -38,13 +38,15 @@ diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash 
 diskey backup -from 192.0.2.1:7001 -password-file backup-password -certificate-authority-file certificate.pem -to /srv/backups/2026-12-28
 ```
 
-`backup -from` logs in with the password that the file of `-password-file` holds. The file keeps the password out of the command line and the environment. The command's address must lie in the server's `-backup-networks`. It connects over TLS and checks the server's certificate against the host in `-from`, trusting the certificates in `-certificate-authority-file` when it is set. A loopback address takes plain TCP unless that file is set.
+`backup -from` logs in with the password that the file of `-password-file` holds. The file's mode is 0600 or tighter, so the password stays out of the command line and the environment. The command's address must lie in the server's `-backup-networks`. It connects over TLS and checks the server's certificate against the host in `-from`, trusting the certificates in `-certificate-authority-file` when it is set. A loopback address takes plain TCP unless that file is set.
 
-The command first copies the store into a new directory beside `-to`, then backs that copy up into `-to` and removes the copy, so the disk of `-to` needs room for two copies. It reads the server's last checkpoint and the log after it, through operation 20 (see [Protocol](protocol.md)). It verifies every record's length and chained checksum before it writes (see [File Formats and Recovery](format.md)). [File Formats and Recovery](format.md) states which log the server keeps for the connection. The command reads the whole store on each run.
+The server reads the backup's files from its store while it commits and checkpoints, and sends them through operation 21 (see [Protocol](protocol.md)). The command writes them straight into the directory of `-to`, so that disk needs room for one backup. It reads the whole store on each run. `backup -from` then verifies the directory and gives the tree its name, as `store.Backup` does (see [Go Functions](#go-functions)), so the backup holds what [What a Backup Is](#what-a-backup-is) states.
 
-Such a backup holds the commits that [What a Backup Is](#what-a-backup-is) states, counted from the command's first request for the log. A killed command can also leave the copy, whose name starts with the name of `-to` and `.partial-`.
+A backup fails on a refusal or a failed read on the server, a connection that ends early, damaged bytes that the verification finds, and an interrupt or a SIGTERM before the last reply arrived. [Go Functions](#go-functions) states what a failed or a killed backup leaves.
 
-The stream carries what [What a Backup Contains](#what-a-backup-contains) states, to any holder of the backup password.
+The server holds its shared `flock` until it has sent the last reply, so its directory grows meanwhile. [Limits](limits.md) states how many backups it sends at once and when it ends a stalled one.
+
+The replies hold the last checkpoint and the log after it, so a holder of the backup password reads [what a backup contains](#what-a-backup-contains). The TLS connection keeps them from other readers of the network.
 
 ## Restore
 

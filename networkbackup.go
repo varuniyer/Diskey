@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -68,23 +67,18 @@ func (server *server) sendBackup(send func([]byte) error) error {
 	return send([]byte{statusOK, partEnd})
 }
 
-// backupFrom backs up the store of the server at address into the empty directory to. It first copies the store
-// into a new directory beside to and then backs that copy up, so an interrupted backup leaves to without data.btree.
+// backupFrom backs up the store of the server at address into the empty directory to. to holds a store only when
+// the whole backup arrived and verified.
 func backupFrom(ctx context.Context, address, password, certificateAuthorityFile, to string) (summary store.Summary, err error) {
-	copied, err := os.MkdirTemp(filepath.Dir(filepath.Clean(to)), filepath.Base(to)+".partial-*")
+	backup, err := store.NewBackup(to)
 	if err != nil {
 		return summary, err
 	}
-	defer func() { err = errors.Join(err, os.RemoveAll(copied)) }()
-	opened, err := store.Open(copied)
-	if err != nil {
-		return summary, err
+	defer backup.Abort()
+	if err := receiveBackup(ctx, backup, address, password, certificateAuthorityFile); err != nil {
+		return summary, errors.Join(ctx.Err(), err)
 	}
-	err = copyStore(ctx, opened, address, password, certificateAuthorityFile)
-	if err = errors.Join(err, opened.Close()); err != nil {
-		return summary, err
-	}
-	return store.Backup(copied, to)
+	return backup.Finish()
 }
 
 // readPasswordFile returns the password that a file holds up to its first line end. The file must be
@@ -133,17 +127,8 @@ func encryptionFor(address, certificateAuthorityFile string) (*tls.Config, error
 	return encryption, nil
 }
 
-type streamReply struct {
-	state    byte
-	segment  uint32
-	size     uint64
-	sequence uint64
-	data     []byte
-}
-
-// copyStore copies the server's store into the empty store opened, through at least the last commit of the first
-// answer. Its deferred calls abort a partial checkpoint copy and close the connection before the store closes.
-func copyStore(ctx context.Context, opened *store.Store, address, password, certificateAuthorityFile string) error {
+// receiveBackup adds the server's files to backup, which verifies them only in Finish.
+func receiveBackup(ctx context.Context, backup *store.BackupWriter, address, password, certificateAuthorityFile string) error {
 	encryption, err := encryptionFor(address, certificateAuthorityFile)
 	if err != nil {
 		return err
@@ -165,96 +150,86 @@ func copyStore(ctx context.Context, opened *store.Store, address, password, cert
 		case <-stopped:
 		}
 	}()
-	reader := bufio.NewReaderSize(socket, 1<<20)
-	call := func(body []byte, most uint32) ([]byte, error) {
-		// A reply takes up to the time to send a chunk.
+	reader := bufio.NewReaderSize(socket, 64<<10)
+	send := func(body []byte) error {
 		socket.SetDeadline(time.Now().Add(2 * time.Minute))
-		if _, err := socket.Write(append(binary.BigEndian.AppendUint32(nil, uint32(len(body))), body...)); err != nil {
-			return nil, err
-		}
+		_, err := socket.Write(append(binary.BigEndian.AppendUint32(nil, uint32(len(body))), body...))
+		return err
+	}
+	receive := func(most uint32) ([]byte, error) {
+		// Each reply arrives within this time of the one before it.
+		socket.SetDeadline(time.Now().Add(2 * time.Minute))
 		reply, tooLarge, err := readFrame(reader, most, nil)
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
 		if err == nil && (tooLarge || len(reply) == 0) {
 			err = errors.New("the server sent a reply that is empty or over its cap")
 		}
 		return reply, err
 	}
-	if reply, err := call(appendBytes(appendBytes([]byte{protocolVersion}, []byte(backupName)), []byte(password)), maxHelloBytes); err != nil {
+	if err := send(appendBytes(appendBytes([]byte{protocolVersion}, []byte(backupName)), []byte(password))); err != nil {
+		return err
+	}
+	if reply, err := receive(maxHelloBytes); err != nil {
 		return err
 	} else if reply[0] != statusOK {
 		return fmt.Errorf("the server answered the login with the status %d", reply[0])
 	}
-	ask := func(segment uint32, offset uint64, tail []byte) (received streamReply, err error) {
-		reply, err := call(streamRequest(segment, offset, tail), maxStreamReplyBytes)
+	if err := send([]byte{operationBackup}); err != nil {
+		return err
+	}
+	next := func() (part byte, body []byte, err error) {
+		reply, err := receive(2 + backupChunkBytes)
 		if err != nil {
-			return received, err
+			return 0, nil, err
 		}
 		if reply[0] != statusOK {
-			return received, fmt.Errorf("the server answered the stream request with the status %d", reply[0])
+			return 0, nil, fmt.Errorf("the server answered the backup request with the status %d: %s", reply[0], reply[1:])
 		}
-		parsed := fields{rest: reply[1:], whole: true}
-		received = streamReply{state: parsed.byte(), segment: parsed.uint32(), size: parsed.uint64(), sequence: parsed.uint64()}
-		received.data = parsed.bytes()
-		if !parsed.whole || len(parsed.rest) > 0 || received.state > store.LogDiverged {
-			return received, errors.New("the server sent a stream reply of another shape than the protocol's")
+		if len(reply) < 2 || reply[1] == 0 {
+			return 0, nil, errors.New("the server sent a reply of another shape than the protocol's")
 		}
-		return received, nil
+		return reply[1], reply[2:], nil
 	}
-	var target *uint64
-	var last streamReply
-	for {
-		position, err := opened.LogPosition()
-		if err != nil {
+	part, body, err := next()
+	for err == nil && part == partFile && len(body) == 9 {
+		content := &partReader{next: next}
+		if err := backup.Add(body[0], binary.BigEndian.Uint64(body[1:]), content); err != nil {
 			return err
 		}
-		// A reply's size ends at a marker, so a position there holds whole commits.
-		if target != nil && position.Sequence >= *target && last.segment == position.Segment && uint64(position.Size) >= last.size {
-			return nil
+		part, body = content.part, content.body
+	}
+	if err == nil && (part != partEnd || len(body) != 0) {
+		err = errors.New("the server sent a reply of another shape than the protocol's")
+	}
+	return err
+}
+
+// A partReader reads one file of a backup from the data replies that next returns. It ends at the first reply of
+// another part, which it keeps.
+type partReader struct {
+	next       func() (byte, []byte, error)
+	data, body []byte
+	part       byte
+}
+
+func (reader *partReader) Read(to []byte) (int, error) {
+	for len(reader.data) == 0 {
+		if reader.part != 0 {
+			return 0, io.EOF
 		}
-		received, err := ask(position.Segment, uint64(position.Size), position.Tail)
+		part, body, err := reader.next()
 		if err != nil {
-			return errors.Join(ctx.Err(), err)
+			return 0, err
 		}
-		if target == nil {
-			target = &received.sequence
-		}
-		last = received
-		switch received.state {
-		case store.LogDiverged:
-			return fmt.Errorf("the copy holds %d bytes of segment %d at sequence %d, and the server's segment %d holds %d bytes at sequence %d, which differ from a continuation of the copy's log",
-				position.Size, position.Segment, position.Sequence, received.segment, received.size, received.sequence)
-		case store.LogTrimmed:
-			// The server keeps that checkpoint and the log after it while the connection lasts.
-			checkpointCopy, err := opened.BeginCheckpointCopy()
-			if err != nil {
-				return err
-			}
-			// A finished copy stays, and Abort removes a partial one.
-			defer checkpointCopy.Abort()
-			for {
-				received, err := ask(checkpointSegment, uint64(checkpointCopy.Size()), nil)
-				if err != nil {
-					return errors.Join(ctx.Err(), err)
-				}
-				if received.state != store.LogData || len(received.data) == 0 {
-					return fmt.Errorf("the server answered state %d with %d bytes before the end of its checkpoint", received.state, len(received.data))
-				}
-				if err := checkpointCopy.Append(received.data); err != nil {
-					return err
-				}
-				if uint64(checkpointCopy.Size()) >= received.size {
-					break
-				}
-			}
-			if err := checkpointCopy.Finish(); err != nil {
-				return err
-			}
-		default:
-			if (store.LogRead{Segment: received.segment, Data: received.data}).AtEnd(position.Segment) {
-				continue
-			}
-			if err := opened.AppendLog(received.segment, received.data); err != nil {
-				return err
-			}
+		if part == partData {
+			reader.data = body
+		} else {
+			reader.part, reader.body = part, body
 		}
 	}
+	read := copy(to, reader.data)
+	reader.data = reader.data[read:]
+	return read, nil
 }

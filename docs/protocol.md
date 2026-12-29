@@ -204,7 +204,7 @@ The reply is Invalid when a name breaks the rule for names, and for operation 19
 
 ## Stream, Operation 20
 
-`diskey backup -from` sends this operation (see [Credentials](credentials.md) and [Network Backup](backup.md#network-backup)).
+The backup credential may send this operation (see [Credentials](credentials.md) and [Network Backup](backup.md#network-backup)).
 
 | Field | Content |
 | --- | --- |
@@ -226,7 +226,7 @@ The reply is Malformed for a tail of another length than 0 or 12 bytes. A reply 
 
 ## Backup, Operation 21
 
-See [Credentials](credentials.md) and [Network Backup](backup.md#network-backup). The request holds no field after the operation's byte. The server answers it with a run of reply frames, each with the status OK and then the part of the backup that it carries in 1 byte:
+`diskey backup -from` sends this operation (see [Credentials](credentials.md) and [Network Backup](backup.md#network-backup)). The request ends at the operation's byte. The server answers it with a run of reply frames, each with the status OK and then the part of the backup that it carries in 1 byte:
 
 | Part | Name | The fields that follow |
 | --- | --- | --- |
