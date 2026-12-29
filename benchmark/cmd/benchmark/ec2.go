@@ -67,7 +67,7 @@ func manageInstances(arguments []string) {
 			startArguments = []string{"loadgen"}
 		} else {
 			requireArguments(arguments, 8)
-			commit, instanceType, name, size = arguments[1], arguments[3], arguments[4], "30"
+			commit, instanceType, name, size = arguments[1], arguments[3], arguments[4], environment("SERVER_VOLUME_GB", "30")
 			startArguments = append([]string{"server", arguments[2], name}, arguments[5:]...)
 		}
 		var userData strings.Builder

@@ -126,7 +126,7 @@ func percentages(before, after [3]int64) string {
 }
 
 // ycsb runs go-ycsb with its output in the file out. A SIGTERM ends a run after its seconds, or a load, which has
-// none, after 3000, and a SIGKILL follows 40 seconds later.
+// none, after three hours, and a SIGKILL follows 40 seconds later.
 func ycsb(out string, limit time.Duration, arguments ...string) {
 	file, err := os.Create(out)
 	if err != nil {
@@ -229,7 +229,7 @@ func (runner *workloadRunner) report(summaryLine, path, name string) {
 
 func (runner *workloadRunner) loadPhase(store string) {
 	out, began := runner.out+"/"+store+".load.txt", time.Now()
-	ycsb(out, 3000*time.Second, slices.Concat([]string{"load", runner.database, "-P", workloads + "/workloada"}, runner.properties, runner.base, []string{"-p", "recordcount=" + records, "--threads", "64"})...)
+	ycsb(out, 3*time.Hour, slices.Concat([]string{"load", runner.database, "-P", workloads + "/workloada"}, runner.properties, runner.base, []string{"-p", "recordcount=" + records, "--threads", "64"})...)
 	line := summary(out)
 	runner.say(fmt.Sprintf("L %s:%s secs=%d %s", runner.tag, store, int(time.Since(began).Seconds()), line))
 	runner.report(line, out, store+" load")

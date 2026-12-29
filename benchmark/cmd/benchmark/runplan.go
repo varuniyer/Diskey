@@ -13,7 +13,7 @@ import (
 
 // runPlan runs on the load generator and runs one plan against one server instance:
 // benchmark run-plan NAME TAG SERVER_IP PLAN STORE, where PLAN names one or more of item1, scale,
-// operation-benchmark, nofinish, and badger, joined by _.
+// larger-than-memory, operation-benchmark, nofinish, and badger, joined by _.
 func runPlan(arguments []string) {
 	requireArguments(arguments, 5)
 	name, tag, server, plans, store := arguments[0], arguments[1], arguments[2], arguments[3], arguments[4]
@@ -115,6 +115,18 @@ func runPlan(arguments []string) {
 				os.Exit(1)
 			}
 			for _, workload := range []string{"a", "b", "c", "d", "f"} {
+				for round := 1; round <= 3; round++ {
+					runner.runWorkload(store, workload, 64, "r"+strconv.Itoa(round))
+				}
+			}
+			end(store)
+		case "larger-than-memory":
+			// Uniform requests reach records outside memory, where the default distributions favor a few.
+			runner.base = append(runner.base, "-p", "requestdistribution=uniform")
+			if !begin(store) {
+				os.Exit(1)
+			}
+			for _, workload := range []string{"a", "b", "c", "f", "e"} {
 				for round := 1; round <= 3; round++ {
 					runner.runWorkload(store, workload, 64, "r"+strconv.Itoa(round))
 				}

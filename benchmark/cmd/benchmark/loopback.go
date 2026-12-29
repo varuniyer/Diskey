@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -12,22 +13,30 @@ import (
 )
 
 // A loopbackDesign is what one instance runs in loopback mode: the CPUs of the server and of the load generator,
-// the server's memory limit in KiB, the plan of the network stores, and whether the in-process stores follow.
+// the server's memory limit in KiB, the plan of the network stores, those stores, the records that a load writes
+// when they differ from RECORDS, and whether the in-process stores follow.
 type loopbackDesign struct {
 	serverCPUs, loadGeneratorCPUs string
 	memoryKiB                     int
 	plan                          string
+	servers                       []loopbackServer
+	records                       *string
 	inProcess                     bool
 }
 
 // docs/benchmarks.md states the machines whose memory these limits equal.
 var loopbackDesigns = map[string]loopbackDesign{
-	"one-processor":  {"0", "1-3", 3848532, "item1", true},
-	"four-processor": {"0-3", "4-7", 15996892, "scale", false},
+	"one-processor":  {"0", "1-3", 3848532, "item1", loopbackServers, nil, true},
+	"four-processor": {"0-3", "4-7", 15996892, "scale", loopbackServers, nil, false},
+	// The records exceed the server's memory limit and etcd's 8 GiB backend quota, and Valkey keeps its data in
+	// memory, so Diskey and PostgreSQL alone run them.
+	"larger-than-memory": {"0", "1-3", 3848532, "larger-than-memory", []loopbackServer{loopbackServers[0], loopbackServers[3]}, new("10000000"), false},
 }
 
-// loopbackServers are the network stores, each with a part of the command line of its server.
-var loopbackServers = []struct{ store, process string }{{"diskey-tls", "diskey"}, {"etcd", "etcd"}, {"valkey-always", "valkey-server"}, {"postgresql-tls", "postgres"}}
+// A loopbackServer is a network store with a part of the command line of its server.
+type loopbackServer struct{ store, process string }
+
+var loopbackServers = []loopbackServer{{"diskey-tls", "diskey"}, {"etcd", "etcd"}, {"valkey-always", "valkey-server"}, {"postgresql-tls", "postgres"}}
 
 // rotated returns the items starting at index, so that each instance runs them in another order.
 func rotated[T any](items []T, index int) []T {
@@ -90,7 +99,7 @@ func loopback(arguments []string) {
 	// runUnit runs a command in a unit of its own and calls during 20 seconds after it starts.
 	runUnit := func(unit string, properties []string, during func(), program ...string) {
 		options := []string{"--wait", "--collect", "--quiet", "--unit=" + unit, "--setenv=HOME=/root", "--setenv=STORE_VOLUME=" + storeVolume,
-			"--setenv=RECORDS=" + records, "--setenv=SECS=" + seconds, "-p", "LimitNOFILE=65536"}
+			"--setenv=RECORDS=" + *cmp.Or(design.records, &records), "--setenv=SECS=" + seconds, "-p", "LimitNOFILE=65536"}
 		for _, property := range properties {
 			options = append(options, "-p", property)
 		}
@@ -111,7 +120,7 @@ func loopback(arguments []string) {
 	}
 
 	note(fmt.Sprintf("instance %d design %s kernel=%s", index, arguments[1], readValue("/proc/sys/kernel/osrelease")))
-	for _, server := range rotated(loopbackServers, index) {
+	for _, server := range rotated(design.servers, index) {
 		store := server.store
 		removeDataAndDropCache()
 		name := arguments[1] + "-" + store
