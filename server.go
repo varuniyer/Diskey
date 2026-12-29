@@ -38,6 +38,10 @@ const (
 	snapshotLifetime       = time.Minute
 )
 
+// On a one-processor instance, 4 was the smallest of 1, 2, 4, 8, 16, and 64 to reach 93% of the best rate on each
+// YCSB workload run, with 500,000 and with 10,000,000 records of 1 KB.
+const minGOMAXPROCS = 4
+
 // limits holds the limits that a test lowers on its own server.
 type limits struct {
 	maxConnections         int

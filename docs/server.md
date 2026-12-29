@@ -24,6 +24,8 @@ With `-certificate` and `-key`, every connection is TLS under Go's default setti
 
 Without the two flags the server speaks the protocol over plain TCP, and it starts only when `-listen` names a loopback IP address, such as `127.0.0.1:7001` or `[::1]:7001`, or an inherited Unix socket or loopback socket.
 
+The server sets `GOMAXPROCS` to at least 4, unless the environment sets it.
+
 ## Inherited Sockets
 
 With `-listen fd/N` the server accepts connections on descriptor N, a listening TCP or Unix stream socket that its parent process passes to it. An init that creates a Unix socket and passes it as descriptor 3 starts the server with `-listen fd/3`. The server ends TLS on that socket under `-certificate` and `-key` as it does on an address. The parent owns the socket's path and permissions, and the server leaves the path in place when it exits.

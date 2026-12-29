@@ -160,6 +160,9 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
+	if os.Getenv("GOMAXPROCS") == "" && runtime.GOMAXPROCS(0) < minGOMAXPROCS {
+		runtime.GOMAXPROCS(minGOMAXPROCS)
+	}
 	networksOf := func(list string) []netip.Prefix {
 		var networks []netip.Prefix
 		for _, listed := range strings.Split(list, ",") {
