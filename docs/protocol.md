@@ -21,7 +21,6 @@ A reply's body starts with a status byte:
 | 6 | Too large | The frame's length is over the cap for its place (see [Limits](limits.md)). The server sends this reply before the body arrives. | ends |
 | 7 | Invalid | The request's fields are well formed and name something outside what the operation works on. The rest of the body is a sentence in UTF-8. Nothing changed. | stays open |
 | 8 | Failed | The store failed, and the server's log holds the error. A failed write is in the store or absent from it. | stays open |
-| 9 | Replica | The server replicates from another server, and the request is a write or an administrative operation. Nothing changed. | stays open |
 
 After a reply whose row says that the connection ends, the server closes the connection, and the frames behind that one stay unanswered.
 
@@ -165,7 +164,7 @@ The OK reply holds the write's sequence number in 8 bytes, the number of deleted
 
 ## Sequence, Operation 11
 
-The request holds no field after the operation's byte. The OK reply holds the sequence number of the last commit that the state it reads includes, in 8 bytes, which is 0 for a store without a commit. A client reads it before a count and conditions a later transaction on it (see [Transaction](#transaction-operation-7)). A replica answers with the sequence number of its own state.
+The request holds no field after the operation's byte. The OK reply holds the sequence number of the last commit that the state it reads includes, in 8 bytes, which is 0 for a store without a commit. A client reads it before a count and conditions a later transaction on it (see [Transaction](#transaction-operation-7)).
 
 ## Put Returning Previous, Operation 12
 
@@ -183,7 +182,7 @@ The OK reply holds the write's sequence number in 8 bytes, as Delete's does, the
 
 The request holds no field after the operation's byte. The server keeps the state after its last commit for the connection, and the OK reply holds that state's sequence number in 8 bytes. Until the connection releases the snapshot, its Get, Multi-Get, Scan, Range Scan, Count, and Sequence requests answer from that state. Its writes go to the store as before, and its reads leave them out. A second Hold Snapshot replaces the first.
 
-The server ends a snapshot at its age limit (see [Limits](limits.md)). A replica ends it too when it replaces its tree with a copy of the primary's checkpoint. Each of the connection's reads then gets the reply Invalid until the connection releases the snapshot or holds another. The reply to Hold Snapshot is Invalid when the server's connections already hold as many snapshots as it keeps.
+The server ends a snapshot at its age limit (see [Limits](limits.md)). Each of the connection's reads then gets the reply Invalid until the connection releases the snapshot or holds another. The reply to Hold Snapshot is Invalid when the server's connections already hold as many snapshots as it keeps.
 
 ## Release Snapshot, Operation 15
 
@@ -205,7 +204,7 @@ The reply is Invalid when a name breaks the rule for names, and for operation 19
 
 ## Stream, Operation 20
 
-A replica and `diskey backup -replica-of` send this operation (see [Credentials](credentials.md), [Replication](replication.md), and [Backup](backup.md#network-backup)).
+`diskey backup -replica-of` sends this operation (see [Credentials](credentials.md) and [Network Backup](backup.md#network-backup)).
 
 | Field | Content |
 | --- | --- |
@@ -215,11 +214,11 @@ A replica and `diskey backup -replica-of` send this operation (see [Credentials]
 
 The OK reply holds a state in 1 byte, a segment number in 4 bytes, a size in 8 bytes, a sequence number in 8 bytes, and the data as bytes. The states are 0, data, 1, trimmed log, and 2, diverged.
 
-- State 0 carries whole records of the named segment that start at the offset and end at or before the size, which is that segment's committed size, and the sequence number is the primary's last. A request at the end of an earlier segment gets the records from offset 0 of the next one. The reply's data is empty when the offset equals the size of the current segment after the wait.
-- State 1 answers a request for a segment that the primary's log has trimmed. Its data field is empty, and the replica then requests a checkpoint.
-- State 2 answers a request for a segment after the current one, an offset past the segment's size or from 1 to 11, a tail at offset 0, a tail other than 12 bytes at a positive offset, or a tail that differs from the primary's bytes before the offset. Its data field is empty.
+- State 0 carries whole records of the named segment that start at the offset and end at or before the size, which is that segment's committed size, and the sequence number is the server's last. A request at the end of an earlier segment gets the records from offset 0 of the next one. The reply's data is empty when the offset equals the size of the current segment after the wait.
+- State 1 answers a request for a segment that the server's log has trimmed. Its data field is empty, and the backup then requests a checkpoint.
+- State 2 answers a request for a segment after the current one, an offset past the segment's size or from 1 to 11, a tail at offset 0, a tail other than 12 bytes at a positive offset, or a tail that differs from the server's bytes before the offset. Its data field is empty.
 
-A request for a checkpoint gets state 0 and a part of the checkpoint's image from the offset. The image is the pages of the tree that the checkpoint covers, followed by the value files that it names in the order of its meta data. The segment is the one that follows the checkpoint, the size is the image's size, and the sequence number is the checkpoint's. A request at offset 0 takes the last checkpoint, and the later requests of the connection continue that one. The primary keeps that checkpoint's pages, its value files, and the log after it until the connection ends or requests the log. The reply is Failed for an offset past the image's size.
+A request for a checkpoint gets state 0 and a part of the checkpoint's image from the offset. The image is the pages of the tree that the checkpoint covers, followed by the value files that it names in the order of its meta data. The segment is the one that follows the checkpoint, the size is the image's size, and the sequence number is the checkpoint's. A request at offset 0 takes the last checkpoint, and the later requests of the connection continue that one. The server keeps that checkpoint's pages, its value files, and the log after it until the connection ends or requests the log. The reply is Failed for an offset past the image's size.
 
 The server holds a request for the log that would carry an empty data field for at most 5 seconds, and it answers at once when a commit or a new segment arrives.
 

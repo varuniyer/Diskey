@@ -14,13 +14,12 @@ diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash 
 | `-listen` | The address that the server listens on, or `fd/N` for an inherited socket (see [Inherited Sockets](#inherited-sockets)). The default is `127.0.0.1:7001`. |
 | `-metrics-listen` | The loopback address, or `fd/N`, on which the server answers `GET /metrics` (see [Metrics](#metrics)). Setting the flag turns on the metrics page. |
 | `-certificate` and `-key` | The files that hold the TLS certificate chain and its private key in PEM. |
-| `-replica-of`, `-replica-name`, `-replica-password-file`, and `-replica-certificate-authority-file` | The server replicates from the primary at the host and port that `-replica-of` names, which `-replica-password-file` and `-replica-name` log in to, trusting the certificates in `-replica-certificate-authority-file` (see [Replication](replication.md)). |
 | `-compress-minimum-bytes` and `-compression-level` | The server compresses each value of at least that many bytes, 256 by default, with deflate at that level, from 1 to 9 and 5 by default (see [Compression](#compression)). |
 | `-cache-bytes` | About the most memory in bytes for decoded nodes of the tree, 512 MiB by default (see [Limits](limits.md)). |
 | `-request-semaphore-bytes` and `-reply-semaphore-bytes` | The server bounds large requests and scan and multi-get replies with these semaphores, which hold 128 MiB each by default and at least 64 MiB and 8 MiB (see [Limits](limits.md#server)). |
 | `-checkpoint-bytes` | The bytes of changes in memory, or of the log's segment, at which a checkpoint is due, 128 MiB by default and at least 1 (see [Checkpoints](format.md#checkpoints)). |
-| `-log-retain-bytes` | The log before the checkpoint that stays for replicas to read, in bytes, 1 GiB by default. |
-| `-replication-password-hash` and `-replication-networks` | The file that holds the replication credential's password hash, and the networks from which it logs in, as prefixes with commas between them. The default is `127.0.0.0/8,::1/128`. A server admits replicas only when it has the hash (see [Replication](replication.md)). |
+| `-log-retain-bytes` | The log before the checkpoint that stays for network backups to read, in bytes, 1 GiB by default. |
+| `-replication-password-hash` and `-replication-networks` | The file that holds the replication credential's password hash, and the networks from which it logs in, as prefixes with commas between them. The default is `127.0.0.0/8,::1/128`. A server admits network backups only when it has the hash (see [Network Backup](backup.md#network-backup)). |
 
 With `-certificate` and `-key`, every connection is TLS under Go's default settings for a server, which accept TLS 1.2 and TLS 1.3. The server reads the two files once, at its start.
 
@@ -49,7 +48,7 @@ With `-metrics-listen` the server answers `GET /metrics` over plain HTTP in Prom
 
 ## Compression
 
-The server compresses each value of at least `-compress-minimum-bytes` bytes with deflate when it commits the value. A read, a scan, and a value condition see the value as the client wrote it. The log holds a compressed value as a compressed put (see [File Formats and Recovery](format.md)), and the tree holds it compressed too, so a backup, a replica, and a checkpoint copy the compressed bytes.
+The server compresses each value of at least `-compress-minimum-bytes` bytes with deflate when it commits the value. A read, a scan, and a value condition see the value as the client wrote it. The log holds a compressed value as a compressed put (see [File Formats and Recovery](format.md)), and the tree holds it compressed too, so a backup and a checkpoint copy the compressed bytes.
 
 The compression suits values of text and structured data, such as JSON. The administrative credential can set a dictionary of up to 32 KiB with operation 22 (see [Protocol](protocol.md)). Values that resemble the dictionary compress to fewer bytes once it is set, so a deployment benefits by sending samples of its typical values as the dictionary before it writes most of its data. A value condition on a small value keeps its length check, so values under the minimum stay cheap to compare. A store reads compressed puts and raw puts alike.
 

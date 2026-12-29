@@ -1,10 +1,9 @@
-// Command diskey serves a store's keys and values over TCP or a Unix socket, or with -replica-of serves a copy of another server's
-// store. Its commands are "hash", which prints a password's hash, "backup", and "verify".
+// Command diskey serves a store's keys and values over TCP or a Unix socket. Its commands are "hash", which
+// prints a password's hash, "backup", and "verify".
 package main
 
 import (
 	"bufio"
-	"context"
 	"crypto/tls"
 	"flag"
 	"fmt"
@@ -147,23 +146,17 @@ func main() {
 	keyFile := flag.String("key", "", "This file holds the certificate's private key in PEM.")
 	adminHashFile := flag.String("admin-password-hash", "", "This file holds the line that \"diskey hash\" printed for the administrative password.")
 	adminNetworkList := flag.String("admin-networks", "127.0.0.0/8,::1/128", "The administrative credential logs in from these networks, which commas separate.")
-	replicationHashFile := flag.String("replication-password-hash", "", "This file holds the line that \"diskey hash\" printed for the password of the replication credential, which replicas log in with.")
+	replicationHashFile := flag.String("replication-password-hash", "", "This file holds the line that \"diskey hash\" printed for the password of the replication credential, which network backups log in with.")
 	replicationNetworkList := flag.String("replication-networks", "127.0.0.0/8,::1/128", "The replication credential logs in from these networks, which commas separate.")
-	replicaOf := flag.String("replica-of", "", "The server replicates from the primary at this host and port, and answers every write with the status Replica.")
-	replicaName := flag.String("replica-name", replicationName, "The replica logs in to the primary with this credential name.")
-	replicaPasswordFile := flag.String("replica-password-file", "", "This file holds the replica's password in its first line, and its mode grants access to its owner alone.")
-	replicaCertificateAuthorityFile := flag.String("replica-certificate-authority-file", "", "This file holds the certificates in PEM that the replica trusts for the primary, in place of the system's.")
 	compressMinimum := flag.Int("compress-minimum-bytes", 256, "The server compresses each value of at least this many bytes when it commits it.")
 	compressionLevel := flag.Int("compression-level", 5, "The server compresses values with deflate at this level, from 1 to 9.")
 	cacheBytes := flag.Int("cache-bytes", store.DefaultOptions.CacheBytes, "The server keeps at most about this many bytes of the tree's decoded nodes in memory.")
 	checkpointBytes := flag.Int("checkpoint-bytes", store.DefaultOptions.CheckpointBytes, "A checkpoint is due once the changes in memory or the log's segment reach this many bytes, at least 1.")
-	logRetainBytes := flag.Int64("log-retain-bytes", store.DefaultOptions.LogRetainBytes, "The server retains this many bytes of the log before its checkpoint for replicas.")
+	logRetainBytes := flag.Int64("log-retain-bytes", store.DefaultOptions.LogRetainBytes, "The server retains this many bytes of the log before its checkpoint for network backups.")
 	requestSemaphoreBytes := flag.Int("request-semaphore-bytes", semaphoreBytes, fmt.Sprintf("The request frames over %d bytes hold at most this many bytes together, at least %d.", largeBytes, maxRequestBytes))
 	replySemaphoreBytes := flag.Int("reply-semaphore-bytes", semaphoreBytes, fmt.Sprintf("The scans, range scans, and multi-gets take %d bytes each of this many, at least %d.", maxReplyBytes, maxReplyBytes))
 	flag.Parse()
-	replicating := *replicaOf != ""
-	if *data == "" || *adminHashFile == "" || (*certificateFile == "") != (*keyFile == "") || replicating != (*replicaPasswordFile != "") ||
-		!replicating && (*replicaCertificateAuthorityFile != "" || *replicaName != replicationName) || replicating && *replicationHashFile != "" ||
+	if *data == "" || *adminHashFile == "" || (*certificateFile == "") != (*keyFile == "") ||
 		*cacheBytes < 0 || *requestSemaphoreBytes < maxRequestBytes || *replySemaphoreBytes < maxReplyBytes || *checkpointBytes < 1 || *logRetainBytes < 0 {
 		flag.Usage()
 		os.Exit(2)
@@ -208,15 +201,6 @@ func main() {
 	if configuration != nil {
 		listener = tls.NewListener(listener, configuration)
 	}
-	var password string
-	if replicating {
-		if password, err = readPasswordFile(*replicaPasswordFile); err != nil {
-			log.Fatal(err)
-		}
-	}
-	if err := checkDirectoryRole(*data, replicating); err != nil {
-		log.Fatal(err)
-	}
 	opened, err := store.Open(*data, store.Options{CacheBytes: *cacheBytes, CheckpointBytes: *checkpointBytes, LogRetainBytes: *logRetainBytes})
 	if err != nil {
 		log.Fatal(err)
@@ -256,14 +240,6 @@ func main() {
 	if metricsListener != nil {
 		log.Printf("diskey serves metrics on %s.", metricsListener.Addr())
 		go func() { log.Fatal(server.serveMetrics(metricsListener)) }()
-	}
-	if replicating {
-		server.replica = true
-		replica, err := newReplica(server, opened, *replicaOf, *replicaName, password, *replicaCertificateAuthorityFile)
-		if err != nil {
-			log.Fatal(err)
-		}
-		go func() { log.Fatal(replica.run(context.Background())) }()
 	}
 	log.Fatal(server.serve(listener))
 }

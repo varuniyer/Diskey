@@ -63,7 +63,6 @@ type server struct {
 	pending          chan *submission
 	credentials      credentials
 	administering    chan struct{}
-	replica          bool
 	streamReads      chan struct{}
 	requestSemaphore byteSemaphore
 	replySemaphore   byteSemaphore
@@ -299,8 +298,6 @@ func (server *server) serveConnection(socket net.Conn) {
 			send(server.stream(incomingRequest, retention))
 		case incomingRequest.operation == operationStream || from == server.credentials.replication || administrative != (from == server.credentials.admin):
 			send([]byte{statusForbidden})
-		case server.replica && !isRead(incomingRequest.operation):
-			send([]byte{statusReplica})
 		case administrative:
 			send(server.administer(incomingRequest, from))
 		case isSnapshot(incomingRequest.operation):

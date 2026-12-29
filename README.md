@@ -96,7 +96,7 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 
 | Row | Diskey | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
 | --- | --- | --- | --- | --- | --- | --- |
-| A copy that follows writes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| A copy that follows writes | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Backup over the network | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | A write waits for the copy | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Automatic failover | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -130,8 +130,7 @@ Workload E, the scan workload, reached 4,486 ± 63 for Diskey, 46 ± 3 for etcd,
 - [Operations](docs/operations.md) lists the reads and writes of the package and states what a version is.
 - [File Formats and Recovery](docs/format.md) states the bytes of the log, the tree, and the value files and how the store checkpoints and recovers.
 - [Durability](docs/durability.md) states the store's durability claim and the tests behind it.
-- [Replication](docs/replication.md) states what a replica is, how to start one, and what the stream exposes.
-- [Backup](docs/backup.md) states what a backup of the store is and which functions write and verify one.
+- [Backup](docs/backup.md) states what a backup of the store is, how to take one over the network, and which functions write and verify one.
 - [Limits](docs/limits.md) states what the store costs in memory, at its start, and at each commit and checkpoint, and the server's limits on connections and frames.
 - [Comparison](docs/comparison.md) cites the source of each cell of the comparison table and defines its rows.
 - [Benchmarks](docs/benchmarks.md) states the setup of the go-ycsb runs and reports the 1-thread and 64-thread runs, the in-process stores, the four-processor runs, load speed, syncs, and the bytes and latency of each extended operation.

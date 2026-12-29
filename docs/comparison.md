@@ -93,7 +93,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Read of several keys | ✅ | [Protocol](protocol.md), Multi-Get, Operation 2, one answer for each key |
 | Unchanged value left out | ✅ | [Protocol](protocol.md), Get, Operation 1, the version whose value the client holds |
 | Snapshot reads | ✅ | [Protocol](protocol.md), [Hold Snapshot](protocol.md#hold-snapshot-operation-14), Operation 14, until the age limit of [Limits](limits.md) |
-| Watch | ❌ | [Protocol](protocol.md), whose operations send no change unasked, apart from the log stream to a replica |
+| Watch | ❌ | [Protocol](protocol.md), whose operations send changes only when asked, as the log stream of a network backup does |
 | Range scan | ✅ | [Protocol](protocol.md), Range Scan, Operation 9, the start and end keys |
 | Scan without values | ✅ | [Protocol](protocol.md), Scan, flag 1 |
 | Scan limit | ✅ | [Protocol](protocol.md), Scan, the limit field |
@@ -115,11 +115,11 @@ The languages are the primary languages that GitHub reports for each repository.
 | Lists and sets | ❌ | [Protocol](protocol.md#keys-and-versions), a value is arbitrary bytes |
 | Put with a time to live | ✅ | [Protocol](protocol.md), Lease, Operation 8, the duration |
 | Expiry instant in the reply | ✅ | [Protocol](protocol.md), Lease, Operation 8, the OK reply |
-| A copy that follows writes | ✅ | [Replication](replication.md), a replica copies the primary's log and may lag it |
+| A copy that follows writes | ❌ | [Protocol](protocol.md), in which a server sends its store to a network backup alone, when the backup asks |
 | Backup over the network | ✅ | [Backup](backup.md#network-backup), `diskey backup -replica-of` |
-| A write waits for the copy | ❌ | [Durability](durability.md), an acknowledged write is durable on the server's own disk |
-| Automatic failover | ❌ | [Replication](replication.md#what-a-replica-is), where a replica "answers each write and administrative request with the status Replica" |
-| Sharding | ❌ | [Replication](replication.md), a replica holds a copy of the whole store |
+| A write waits for the copy | ❌ | [Protocol](protocol.md), whose writes are answered once the server's own disk holds them |
+| Automatic failover | ❌ | [Server](server.md), whose store one server serves |
+| Sharding | ❌ | [Server](server.md), whose one data directory holds the whole store |
 | Credential limited to its own keys | ✅ | [Credentials](credentials.md#projects), a project's credential reads and writes that project's keys alone |
 | Data larger than memory | ✅ | [Limits](limits.md#store), memory that stays bounded regardless of the number of keys, apart from the free list |
 | Prometheus metrics | ✅ | [Server](server.md#metrics), `-metrics-listen`, which turns the page on |

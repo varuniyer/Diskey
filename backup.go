@@ -46,7 +46,7 @@ func backupCommand(arguments []string) {
 }
 
 // backupFrom backs up the store of the server at address into the empty directory to. It first copies the store
-// into a new directory beside to, as a replica does, and then backs that copy up, so an interrupted backup
+// into a new directory beside to and then backs that copy up, so an interrupted backup
 // leaves to without data.btree.
 func backupFrom(ctx context.Context, address, password, replicaCertificateAuthorityFile, to string) (summary store.Summary, err error) {
 	copied, err := os.MkdirTemp(filepath.Dir(filepath.Clean(to)), filepath.Base(to)+".partial-*")
@@ -58,9 +58,8 @@ func backupFrom(ctx context.Context, address, password, replicaCertificateAuthor
 	if err != nil {
 		return summary, err
 	}
-	replica, err := newReplica(nil, opened, address, replicationName, password, replicaCertificateAuthorityFile)
+	replica, err := newReplica(opened, address, replicationName, password, replicaCertificateAuthorityFile)
 	if err == nil {
-		replica.stopWhenCaughtUp = true
 		err = replica.connect(ctx)
 	}
 	// connect returns nil for an ended context too, with a copy that may lack commits.
