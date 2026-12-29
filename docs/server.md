@@ -64,5 +64,5 @@ After each commit the goroutine starts a checkpoint beside later commits when on
 
 ## Commands
 
-`diskey backup -data-directory DIRECTORY -to DIRECTORY` writes a backup of a store's directory into an empty directory, `diskey backup -replica-of HOST:PORT -replica-password-file FILE -to DIRECTORY` takes one from a running server (see [Network Backup](backup.md#network-backup)), and `diskey verify DIRECTORY` checks a backup (see [Backup](backup.md)). `diskey hash` prints a password hash (see [Credentials](credentials.md)), and `diskey promote -data-directory DIRECTORY` makes a stopped replica's directory a primary's (see [Replication](replication.md)).
+`diskey backup -data-directory DIRECTORY -to DIRECTORY` writes a backup of a store's directory into an empty directory, `diskey backup -replica-of HOST:PORT -replica-password-file FILE -to DIRECTORY` takes one from a running server (see [Network Backup](backup.md#network-backup)), and `diskey verify DIRECTORY` checks a backup (see [Backup](backup.md)). `diskey hash` prints a password hash (see [Credentials](credentials.md)).
 

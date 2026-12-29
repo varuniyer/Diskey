@@ -130,7 +130,7 @@ Workload E, the scan workload, reached 4,486 ± 63 for Diskey, 46 ± 3 for etcd,
 - [Operations](docs/operations.md) lists the reads and writes of the package and states what a version is.
 - [File Formats and Recovery](docs/format.md) states the bytes of the log, the tree, and the value files and how the store checkpoints and recovers.
 - [Durability](docs/durability.md) states the store's durability claim and the tests behind it.
-- [Replication](docs/replication.md) states what a replica is, how to start and promote one, what the stream exposes, and how a primary waits for replicas before it answers a write.
+- [Replication](docs/replication.md) states what a replica is, how to start one, what the stream exposes, and how a primary waits for replicas before it answers a write.
 - [Backup](docs/backup.md) states what a backup of the store is and which functions write and verify one.
 - [Limits](docs/limits.md) states what the store costs in memory, at its start, and at each commit and checkpoint, and the server's limits on connections and frames.
 - [Comparison](docs/comparison.md) cites the source of each cell of the comparison table and defines its rows.

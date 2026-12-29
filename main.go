@@ -1,6 +1,5 @@
 // Command diskey serves a store's keys and values over TCP or a Unix socket, or with -replica-of serves a copy of another server's
-// store. Its commands are "hash", which prints a password's hash, "backup", "verify", and "promote",
-// which makes a replica's directory a primary's.
+// store. Its commands are "hash", which prints a password's hash, "backup", and "verify".
 package main
 
 import (
@@ -139,10 +138,6 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "verify" {
 		verifyCommand(os.Args[2:])
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "promote" {
-		promoteCommand(os.Args[2:])
 		return
 	}
 	data := flag.String("data-directory", "", "The server keeps the store in this directory.")

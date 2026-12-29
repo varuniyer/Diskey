@@ -118,7 +118,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | A copy that follows writes | ✅ | [Replication](replication.md), a replica copies the primary's log and may lag it |
 | Backup over the network | ✅ | [Backup](backup.md#network-backup), `diskey backup -replica-of` |
 | A write waits for the copy | ✅ | [Replication](replication.md#synchronous-mode), `-synchronous-replicas`, which holds each write's reply until that many replicas hold the write |
-| Automatic failover | ❌ | [Replication](replication.md#promotion), "Promotion is manual" |
+| Automatic failover | ❌ | [Replication](replication.md#what-a-replica-is), where a replica "answers each write and administrative request with the status Replica" |
 | Sharding | ❌ | [Replication](replication.md), a replica holds a copy of the whole store |
 | Credential limited to its own keys | ✅ | [Credentials](credentials.md#projects), a project's credential reads and writes that project's keys alone |
 | Data larger than memory | ✅ | [Limits](limits.md#store), memory that stays bounded regardless of the number of keys, apart from the free list |

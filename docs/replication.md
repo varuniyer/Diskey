@@ -39,7 +39,7 @@ diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash 
 diskey -data-directory /var/lib/diskey-replica -admin-password-hash admin-password-hash -replica-of 192.0.2.1:7001 -replica-password-file replication-password -replica-certificate-authority-file certificate.pem -replica-synchronous -listen 192.0.2.2:7001
 ```
 
-The guarantee covers acknowledged writes: every write that the primary answered with OK is on at least N replicas when the answer leaves, and each replica holds it durably. A read on the primary returns the primary's committed state, which includes commits that the replicas have yet to confirm, and a failover keeps the acknowledged writes.
+The guarantee covers acknowledged writes: every write that the primary answered with OK is on at least N replicas when the answer leaves, and each replica holds it durably. A read on the primary returns the primary's committed state, which includes commits that the replicas have yet to confirm.
 
 ### Counting Replicas
 
@@ -53,10 +53,6 @@ A write with status 11 (see [Protocol](protocol.md)) is on the primary and may b
 
 An operator who prefers availability restarts the primary without `-synchronous-replicas`.
 
-### Choosing a Replica After the Primary Fails
-
-With F replicas, the replica with the highest sequence number among any F - N + 1 of them holds every acknowledged write. With F equal to N, any one replica holds them. With 2 replicas and N equal to 1, the operator reads both replicas' sequence numbers and promotes the higher one. The operator stops the old primary before promoting, and builds it again as a replica on an empty directory.
-
 ### Restarts and Checkpoint Copies
 
 A replica that restarts leaves the count when its connection ends, and it counts again after it caught up, so writes get status 10 meanwhile when it is the only replica. The writes that the primary acknowledged before a restart are on the replicas already.
@@ -65,27 +61,11 @@ A replica that copies a checkpoint reports the sequence number of its old log un
 
 ## The Role File
 
-A replica's first start writes the file `role` into its data directory, and the file holds the text `follower`. A server started without `-replica-of` refuses a directory that holds the file, and a server started with `-replica-of` refuses a directory that holds files and no role file. A primary's directory therefore stays a primary's until an operator promotes it.
-
-`diskey promote -data-directory DIRECTORY` removes the role file of a stopped replica, and the next start without `-replica-of` serves the directory as a primary:
-
-```
-diskey promote -data-directory /var/lib/diskey-replica
-```
+A replica's first start writes the file `role` into its data directory, and the file holds the text `follower`. A server started without `-replica-of` refuses a directory that holds the file, and a server started with `-replica-of` refuses a directory that holds files and no role file. A primary's directory therefore stays a primary's.
 
 ## The Replica's Identity and State
 
 A replica that counts for the primary's writes (see [Protocol](protocol.md), operation 21) holds two more files in its data directory. `follower-identity` holds 32 hexadecimal digits and a line end, the 16 random bytes that the replica's first start made, and the primary counts replicas by that identity. `synchronous-state` holds four decimal numbers on one line: the state that the primary last reported, the number of replicas that its writes wait for, the number of replicas that it counts, and the sequence number of the replica's log at that reply. The replica replaces each file by writing a temporary file, syncing it, renaming it, and syncing the directory. Both files sit outside the log, so the log format stays as [File Formats and Recovery](format.md) states it, and the store ignores them.
-
-## Promotion
-
-Promotion is manual. A promoted replica holds the primary's commits through its own sequence number, and every commit above that number is lost. The command prints that warning. A promoted server gives a lost commit's sequence number to another write, so a client's condition for a version can hold for a different value than the one it read, and a condition for a value holds only for the bytes that the client names.
-
-`diskey promote` refuses a promotion in which an acknowledged write may be lost, and `-accept-loss` promotes anyway. It refuses without the old primary's sequence number, which `-primary-sequence S` or `-primary-data DIRECTORY` gives, the second by the number that `diskey verify` prints for the directory, and it refuses a replica below that number. A replica that lost its connection cannot learn that the primary then committed without waiting for it, so its own files are not enough. The command also refuses when `synchronous-state` is missing, when the primary last reported the replica as behind or not counted, and when the primary's writes waited for no replica. When the primary counted more replicas than its writes waited for, `-other-sequences A,B` gives the other replicas' sequence numbers. The command then refuses when fewer than the difference were given or when one is above the replica's own (see [Choosing a Replica After the Primary Fails](#choosing-a-replica-after-the-primary-fails)).
-
-## Two Primaries
-
-Two primaries can run at once. A primary that stays up after an operator promotes its replica goes on accepting commits that the promoted server never receives, and the two stores hold different histories above their shared prefix. The operator stops the old primary before promoting.
 
 ## Segments and Checkpoints
 
