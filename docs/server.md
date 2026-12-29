@@ -20,7 +20,6 @@ diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash 
 | `-request-semaphore-bytes` and `-reply-semaphore-bytes` | The server bounds large requests and scan and multi-get replies with these semaphores, which hold 128 MiB each by default and at least 64 MiB and 8 MiB (see [Limits](limits.md#server)). |
 | `-checkpoint-bytes` | The bytes of changes in memory, or of the log's segment, at which a checkpoint is due, 128 MiB by default and at least 1 (see [Checkpoints](format.md#checkpoints)). |
 | `-log-retain-bytes` | The log before the checkpoint that stays for replicas to read, in bytes, 1 GiB by default. |
-| `-synchronous-replicas` and `-synchronous-timeout` | The primary answers a write after that many replicas hold it, and answers the status Unconfirmed after the timeout, 10 seconds by default. The first needs `-replication-password-hash` (see [Replication](replication.md#synchronous-mode)). |
 | `-replica-synchronous` | The replica sends operation 21 in place of operation 20, which tells the primary the sequence number of the log that the replica has synced, so the primary counts the replica for the writes that wait for replicas (see [Replication](replication.md)). It needs `-replica-of`. |
 | `-replication-password-hash` and `-replication-networks` | The file that holds the replication credential's password hash, and the networks from which it logs in, as prefixes with commas between them. The default is `127.0.0.0/8,::1/128`. A server admits replicas only when it has the hash (see [Replication](replication.md)). |
 
@@ -47,7 +46,6 @@ With `-metrics-listen` the server answers `GET /metrics` over plain HTTP in Prom
 | `diskey_commits_total` and `diskey_commit_failures_total` | These count the groups of writes that committed and the groups whose commit failed. |
 | `diskey_sequence` | This is the sequence number of the last commit. |
 | `diskey_connections` and `diskey_snapshots` | These count the open client connections and the snapshots that they hold. |
-| `diskey_replicas_required` and `diskey_replicas_up_to_date` | A primary with `-synchronous-replicas` reports how many replicas a write waits for and how many are up to date. |
 | `go_memstats_heap_alloc_bytes` and `go_goroutines` | These report the bytes of allocated heap objects and the number of goroutines. |
 
 ## Compression

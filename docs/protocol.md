@@ -22,8 +22,6 @@ A reply's body starts with a status byte:
 | 7 | Invalid | The request's fields are well formed and name something outside what the operation works on. The rest of the body is a sentence in UTF-8. Nothing changed. | stays open |
 | 8 | Failed | The store failed, and the server's log holds the error. A failed write is in the store or absent from it. | stays open |
 | 9 | Replica | The server replicates from another server, and the request is a write or an administrative operation. Nothing changed. | stays open |
-| 10 | Too Few Replicas | The server waits for replicas before it answers a write (see [Replication](replication.md#synchronous-mode)), and fewer than that many are up to date. Nothing changed, so the client may send the write again. | stays open |
-| 11 | Unconfirmed | The write is committed on the server, and the server's timeout passed before the replicas that it waits for confirmed it. The rest of the body is the sequence number of the commit in 8 bytes. The write may be present or absent after a failover. | stays open |
 
 After a reply whose row says that the connection ends, the server closes the connection, and the frames behind that one stay unanswered.
 
@@ -229,7 +227,7 @@ The reply is Malformed for a tail of another length than 0 or 12 bytes. A reply 
 
 ## Synchronous Stream, Operation 21
 
-A replica that the primary counts for its writes sends this operation in place of operation 20 (see [Credentials](credentials.md) and [Replication](replication.md#synchronous-mode)).
+A replica that runs with `-replica-synchronous` sends this operation in place of operation 20 (see [Credentials](credentials.md)).
 
 | Field | Content |
 | --- | --- |
@@ -237,6 +235,6 @@ A replica that the primary counts for its writes sends this operation in place o
 | 16 bytes | the replica's identity, random bytes that its first start made |
 | 8 bytes | the sequence number of the replica's own stored log, which the replica has synced |
 
-The OK reply holds the fields of operation 20, and then 1 byte for the replica's state, 4 bytes for the number of replicas that a write waits for, and 4 bytes for the number of replicas that the primary counts. The states are 0, not counted, 1, behind, and 2, up to date. A primary that waits for zero replicas answers 0 in all three fields.
+The OK reply holds the fields of operation 20, and then 9 bytes that are 0.
 
 The reply is Malformed for a tail of another length than 0 or 12 bytes and for a body that holds fewer or more bytes than the fields.

@@ -6,7 +6,7 @@ The methods map to the operations of [Protocol](protocol.md): `Get`, `Version`, 
 
 ## Errors
 
-A reply whose status is another one than OK or Refused is a `*ServerError` with the status. Status 10 is a `*TooFewReplicas`, and status 11 is an `*UnconfirmedWrite` that holds the commit's sequence number. Both unwrap to a `*ServerError`. [Python Client](python-client.md#synchronous-writes) states what each status means for the write.
+A reply whose status is another one than OK or Refused is a `*ServerError` with the status.
 
 ## Read Set
 

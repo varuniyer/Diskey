@@ -30,35 +30,6 @@ The replica connects over TLS and checks the primary's certificate against the h
 
 The stream holds the last checkpoint and the log after it, so a holder of the replication password reads every project's keys, values, and password hashes. The TLS connection keeps the stream from other readers of the network.
 
-## Synchronous Mode
-
-The primary answers a write after at least N replicas hold it when it runs with `-synchronous-replicas N`. A replica holds a write once its append returned, which means that the replica synced the commit's record and the marker after it. The replica reports that position in each stream request under operation 21 (see [Protocol](protocol.md)), which a replica sends under `-replica-synchronous`. Replicas that send operation 20 are copies that writes ignore.
-
-```
-diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash -replication-password-hash replication-password-hash -synchronous-replicas 1 -certificate certificate.pem -key key.pem -listen 192.0.2.1:7001
-diskey -data-directory /var/lib/diskey-replica -admin-password-hash admin-password-hash -replica-of 192.0.2.1:7001 -replica-password-file replication-password -replica-certificate-authority-file certificate.pem -replica-synchronous -listen 192.0.2.2:7001
-```
-
-The guarantee covers acknowledged writes: every write that the primary answered with OK is on at least N replicas when the answer leaves, and each replica holds it durably. A read on the primary returns the primary's committed state, which includes commits that the replicas have yet to confirm.
-
-### Counting Replicas
-
-The primary counts distinct replica identities, so a replica that reconnects before its old connection times out counts once. A replica is up to date after it reported the primary's sequence number on its current connection, and it stays up to date while its requests arrive within 10 seconds of each other, twice the stream wait. Each report replaces the replica's earlier number, so a replica with a replaced disk counts only the commits that it holds again. A primary that starts in this mode has no replicas up to date and answers status 10 to every write until N replicas caught up. `-synchronous-replicas` refuses a replica's command line (see [Server](server.md) for its other requirement). The number changes only by restarting the primary.
-
-The primary logs once a minute how many replicas are up to date and the sequence number that each reported.
-
-### Statuses
-
-A write with status 11 (see [Protocol](protocol.md)) is on the primary and may be on a replica, so the client reads the key, or the primary's sequence number, before it sends the write again. A write that the primary refuses, such as a transaction whose conditions fail, answers at once, because it has nothing to confirm. Each administrative write follows the same rules.
-
-An operator who prefers availability restarts the primary without `-synchronous-replicas`.
-
-### Restarts and Checkpoint Copies
-
-A replica that restarts leaves the count when its connection ends, and it counts again after it caught up, so writes get status 10 meanwhile when it is the only replica. The writes that the primary acknowledged before a restart are on the replicas already.
-
-A replica that copies a checkpoint reports the sequence number of its old log until the copy finishes, so each write that arrives meanwhile waits for it. Writes get status 11 when the copy and the catch-up after it take longer than `-synchronous-timeout`. The copy transfers the tree and the value files and then writes and syncs them, and until the copy finishes the disk holds the old store, the copy, and the value files that the replica writes out of the copy.
-
 ## The Role File
 
 A replica's first start writes the file `role` into its data directory, and the file holds the text `follower`. A server started without `-replica-of` refuses a directory that holds the file, and a server started with `-replica-of` refuses a directory that holds files and no role file. A primary's directory therefore stays a primary's.

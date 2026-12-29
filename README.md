@@ -4,7 +4,7 @@
 
 Diskey is a key-value store written in Go. It keeps its keys and values in a B+tree on disk behind a write-ahead log, and its code imports Go's standard library alone. A server puts the store on a network for several projects, each with a credential that reaches only its own keys, and a Go client and a Python client speak to it. Beyond get, put, and delete, it offers range scan and range delete, scans without values, counts of keys and counts grouped by a delimiter or a length, multi-key writes that apply together, put and delete that return the previous value, add in the batch, conditions on a key's version, its value, or a range, put with a time to live, a request for the last sequence number, and reads from a held snapshot. It can serve Prometheus metrics.
 
-The server compresses values of 256 bytes or more with deflate by default. A client's read set commits a transaction's writes only while every read still holds. A primary can hold each write's reply until a chosen number of replicas hold the write. The tests check that an acknowledged commit survives a power cut, on a model of the disk and on ext4 and XFS. Its memory holds a node cache and the changes since the last checkpoint.
+The server compresses values of 256 bytes or more with deflate by default. A client's read set commits a transaction's writes only while every read still holds. The tests check that an acknowledged commit survives a power cut, on a model of the disk and on ext4 and XFS. Its memory holds a node cache and the changes since the last checkpoint.
 
 ## Quickstart
 
@@ -98,7 +98,7 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 | --- | --- | --- | --- | --- | --- | --- |
 | A copy that follows writes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Backup over the network | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| A write waits for the copy | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| A write waits for the copy | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Automatic failover | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Sharding | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | Credential limited to its own keys | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ |
@@ -130,7 +130,7 @@ Workload E, the scan workload, reached 4,486 ± 63 for Diskey, 46 ± 3 for etcd,
 - [Operations](docs/operations.md) lists the reads and writes of the package and states what a version is.
 - [File Formats and Recovery](docs/format.md) states the bytes of the log, the tree, and the value files and how the store checkpoints and recovers.
 - [Durability](docs/durability.md) states the store's durability claim and the tests behind it.
-- [Replication](docs/replication.md) states what a replica is, how to start one, what the stream exposes, and how a primary waits for replicas before it answers a write.
+- [Replication](docs/replication.md) states what a replica is, how to start one, and what the stream exposes.
 - [Backup](docs/backup.md) states what a backup of the store is and which functions write and verify one.
 - [Limits](docs/limits.md) states what the store costs in memory, at its start, and at each commit and checkpoint, and the server's limits on connections and frames.
 - [Comparison](docs/comparison.md) cites the source of each cell of the comparison table and defines its rows.

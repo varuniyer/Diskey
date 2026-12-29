@@ -40,8 +40,6 @@ Each of these limits is a constant of the server, apart from the sizes of the tw
 - The reply caps on this page count the bytes of values as the client sees them, so a compressed value counts at its size before compression.
 - The entries of a scan's or a range scan's reply stop at the first entry that brings them to 8 MiB, and so do the answers of a multi-get's reply, so such a reply exceeds 8 MiB by at most one entry. A grouped count's reply holds every group.
 
-A primary that waits for replicas holds one write's connection for each waiting write, so the waiting writes number at most the connections (see [Replication](replication.md#synchronous-mode)).
-
 ## Memory and Disk Space
 
 The server leaves the Go runtime's memory limit at its default, which is unlimited. The cache and the changes in memory are bounded as [Store](#store) states, the Go heap grows to about twice its live size before a collection, and `GOMEMLIMIT` lowers that peak at a cost in throughput. An operator on a machine with little memory sets `-cache-bytes` and `-checkpoint-bytes` to fit it.
