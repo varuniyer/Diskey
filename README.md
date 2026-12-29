@@ -6,6 +6,10 @@ Diskey is a key-value store written in Go. It keeps its keys and values in a B+t
 
 The server compresses values of 256 bytes or more with deflate by default. A client's read set commits a transaction's writes only while every read still holds. Diskey runs as one server on one machine, and a backup over the network copies its store to another machine. The tests check that an acknowledged commit survives a power cut, on a model of the disk and on ext4 and XFS. Its memory holds a node cache and the changes since the last checkpoint.
 
+## Motivation
+
+I wanted a key-value server whose own source decides which system calls it may make. [sealed-Go-Linux](https://github.com/varuniyer/sealed-Go-Linux) derives a filter of those calls from this repository's Go source at each image build. It runs the server under that filter, as a user of its own that writes its data directory alone (see its [Services](https://github.com/varuniyer/sealed-Go-Linux/blob/main/docs/hardening.md#services)). I also wanted extended operations that take fewer bytes on the network than the basic operations, which are get, put, delete, and scan. The benchmarks compare 18 extended operations with plain variants, which use the basic operations alone (see [Extended Operations](docs/benchmarks.md#extended-operations)). Each of the 18 took fewer bytes than its plain variant.
+
 ## Quickstart
 
 You need Go, Python, and a checkout of this repository. The steps run the server on a loopback address over plain TCP (see [Server](docs/server.md) for TLS).
