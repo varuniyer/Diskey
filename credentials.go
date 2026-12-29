@@ -8,16 +8,16 @@ import (
 	"sync/atomic"
 )
 
-// adminName is the administrative credential's name, and replicationName is the name of the credential that
-// a replica logs in with. A project takes neither name.
-const adminName, replicationName = "admin", "replication"
+// adminName is the administrative credential's name, and backupName is the name of the credential that
+// a network backup logs in with. A project takes neither name.
+const adminName, backupName = "admin", "backup"
 
 // credentialKeyStart and a project's name are the stored key of the project's password hash, and
 // projectKeyStart starts a project's prefix.
 const credentialKeyStart, projectKeyStart = "c", "p"
 
 // A credential is a name's password check, the hash text that the check came from, and the connections that
-// logged in with it. The administrative and replication credentials have a nil prefix.
+// logged in with it. The administrative and backup credentials have a nil prefix.
 type credential struct {
 	prefix      []byte
 	check       *passwordCheck
@@ -30,20 +30,20 @@ func newCredential(prefix []byte, check *passwordCheck, hash string) *credential
 	return &credential{prefix: prefix, check: check, hash: hash, connections: map[net.Conn]bool{}}
 }
 
-// credentials holds the administrative credential, the replication credential, which is nil while the server
-// admits no replica, and each project's. changing guards projects and every credential's connections.
+// credentials holds the administrative credential, the backup credential, which is nil while the server
+// admits no network backup, and each project's. changing guards projects and every credential's connections.
 type credentials struct {
-	changing            sync.Mutex
-	projects            map[string]*credential
-	admin               *credential
-	adminNetworks       []netip.Prefix
-	replication         *credential
-	replicationNetworks []netip.Prefix
-	unknown             *passwordCheck
+	changing       sync.Mutex
+	projects       map[string]*credential
+	admin          *credential
+	adminNetworks  []netip.Prefix
+	backup         *credential
+	backupNetworks []netip.Prefix
+	unknown        *passwordCheck
 }
 
 // login checks a name's password and adds the connection to the credential's. An unknown name, and the
-// administrative or replication name from outside its networks, costs the key derivation of a wrong password.
+// administrative or backup name from outside its networks, costs the key derivation of a wrong password.
 func (credentials *credentials) login(name, password string, socket net.Conn) (*credential, bool) {
 	credentials.changing.Lock()
 	found, known := credentials.projects[name]
@@ -60,10 +60,10 @@ func (credentials *credentials) login(name, password string, socket net.Conn) (*
 	if name == adminName && admits(credentials.adminNetworks) {
 		found, known = credentials.admin, true
 	}
-	if name == replicationName && credentials.replication != nil {
+	if name == backupName && credentials.backup != nil {
 		found, known = nil, false
-		if admits(credentials.replicationNetworks) {
-			found, known = credentials.replication, true
+		if admits(credentials.backupNetworks) {
+			found, known = credentials.backup, true
 		}
 	}
 	if !known {

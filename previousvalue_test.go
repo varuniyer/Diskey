@@ -71,7 +71,7 @@ func TestPipelinedWritesChainTheirPreviousValues(t *testing.T) {
 }
 
 func TestPreviousValuesStayInsideTheProject(t *testing.T) {
-	_, address := startPrimary(t, nil, keepLimits)
+	_, address := startBackupServer(t, nil, keepLimits)
 	project, prefixProject := newProject(t, address, nil, "a"), newProject(t, address, nil, "ab")
 	project.must(t, statusOK, putRequest("k", "A"))
 	prefixProject.must(t, statusOK, putRequest("k", "AB"))
@@ -87,9 +87,9 @@ func TestPreviousValuesStayInsideTheProject(t *testing.T) {
 	admin := login(t, address, nil, adminName, adminPassword)
 	admin.must(t, statusForbidden, putReturningPreviousRequest("k", "x"))
 	admin.must(t, statusForbidden, deleteReturningPreviousRequest("k"))
-	replication := login(t, address, nil, replicationName, replicationPassword)
-	replication.must(t, statusForbidden, putReturningPreviousRequest("k", "x"))
-	replication.must(t, statusForbidden, deleteReturningPreviousRequest("k"))
+	backup := login(t, address, nil, backupName, backupPassword)
+	backup.must(t, statusForbidden, putReturningPreviousRequest("k", "x"))
+	backup.must(t, statusForbidden, deleteReturningPreviousRequest("k"))
 }
 
 func TestAReturnedValueLimitRefusesTheWriteThatPassesIt(t *testing.T) {

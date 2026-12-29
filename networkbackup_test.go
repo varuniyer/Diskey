@@ -21,7 +21,7 @@ func backupOfPrimary(t *testing.T, address string) (to string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	summary, err := backupFrom(ctx, address, replicationPassword, "", to)
+	summary, err := backupFrom(ctx, address, backupPassword, "", to)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestANetworkBackupHoldsTheServersKeys(t *testing.T) {
 			}
 			t.Cleanup(func() { opened.Close() })
 			runningServer, address := serveStore(t, opened, nil, keepLimits)
-			admitReplicas(t, runningServer)
+			admitBackups(t, runningServer)
 			client := newProject(t, address, nil, "one")
 			large := make([]byte, 100_000)
 			rand.Read(large)
@@ -89,7 +89,7 @@ func TestANetworkBackupHoldsTheServersKeys(t *testing.T) {
 }
 
 func TestANetworkBackupEndsWhileWritesGoOn(t *testing.T) {
-	_, address := startPrimary(t, nil, keepLimits)
+	_, address := startBackupServer(t, nil, keepLimits)
 	client := newProject(t, address, nil, "one")
 	client.must(t, statusOK, putRequest("before", "the backup"))
 	writer := login(t, address, nil, "one", "one password")
@@ -110,7 +110,7 @@ func TestANetworkBackupEndsWhileWritesGoOn(t *testing.T) {
 }
 
 func TestAFailedNetworkBackupLeavesNoFiles(t *testing.T) {
-	_, address := startPrimary(t, nil, keepLimits)
+	_, address := startBackupServer(t, nil, keepLimits)
 	directory := t.TempDir()
 	to := filepath.Join(directory, "backup")
 	if err := os.Mkdir(to, 0o700); err != nil {

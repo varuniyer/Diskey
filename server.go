@@ -107,15 +107,15 @@ func (server *server) loadCredentials() error {
 	})
 }
 
-// admitReplication makes the replication credential, which logs in from networks. It stops when a project
+// admitBackup makes the backup credential, which logs in from networks. It stops when a project
 // already has the name.
-func (server *server) admitReplication(check *passwordCheck, networks []netip.Prefix) error {
+func (server *server) admitBackup(check *passwordCheck, networks []netip.Prefix) error {
 	server.credentials.changing.Lock()
 	defer server.credentials.changing.Unlock()
-	if _, held := server.credentials.projects[replicationName]; held {
-		return fmt.Errorf("a project is named %s, which the replication credential takes, so delete the project's credential first", replicationName)
+	if _, held := server.credentials.projects[backupName]; held {
+		return fmt.Errorf("a project is named %s, which the backup credential takes, so delete the project's credential first", backupName)
 	}
-	server.credentials.replication, server.credentials.replicationNetworks = newCredential(nil, check, ""), networks
+	server.credentials.backup, server.credentials.backupNetworks = newCredential(nil, check, ""), networks
 	return nil
 }
 
@@ -274,12 +274,12 @@ func (server *server) serveConnection(socket net.Conn) {
 		server.metrics.count(incomingRequest.operation)
 		administrative := incomingRequest.operation >= operationSetCredential && incomingRequest.operation != operationStream
 		switch {
-		case incomingRequest.operation == operationStream && from == server.credentials.replication:
+		case incomingRequest.operation == operationStream && from == server.credentials.backup:
 			if retention == nil {
 				retention = server.store.Retain()
 			}
 			send(server.stream(incomingRequest, retention))
-		case incomingRequest.operation == operationStream || from == server.credentials.replication || administrative != (from == server.credentials.admin):
+		case incomingRequest.operation == operationStream || from == server.credentials.backup || administrative != (from == server.credentials.admin):
 			send([]byte{statusForbidden})
 		case administrative:
 			send(server.administer(incomingRequest, from))
@@ -615,12 +615,12 @@ func (server *server) administer(incomingRequest *request, from *credential) []b
 		return []byte{statusOK}
 	}
 	name := string(incomingRequest.key)
-	valid := len(name) >= 1 && len(name) <= 64 && name != adminName && name != replicationName
+	valid := len(name) >= 1 && len(name) <= 64 && name != adminName && name != backupName
 	for _, character := range name {
 		valid = valid && (character >= 'a' && character <= 'z' || character >= '0' && character <= '9' || strings.ContainsRune("._-", character))
 	}
 	if incomingRequest.operation != operationListCredentials && !valid {
-		return append([]byte{statusInvalid}, "A project's name is 1 to 64 of the characters a to z, 0 to 9, '.', '_', and '-', and another name than admin and replication."...)
+		return append([]byte{statusInvalid}, "A project's name is 1 to 64 of the characters a to z, 0 to 9, '.', '_', and '-', and another name than admin and backup."...)
 	}
 	server.credentials.changing.Lock()
 	_, held := server.credentials.projects[name]

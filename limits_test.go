@@ -255,18 +255,18 @@ func TestTheServerEndsAConnectionAtAMalformedFrame(t *testing.T) {
 }
 
 func TestStreamChunksAreWholeRecordsUnderTheLimit(t *testing.T) {
-	_, address := startPrimary(t, nil, func(serverLimits *limits) { serverLimits.streamChunkBytes = 200 })
+	_, address := startBackupServer(t, nil, func(serverLimits *limits) { serverLimits.streamChunkBytes = 200 })
 	client := newProject(t, address, nil, "one")
 	client.must(t, statusOK, putRequest("small", "v"))
 	client.must(t, statusOK, putRequest("large", strings.Repeat("x", 5000)))
-	replicaClient := login(t, address, nil, replicationName, replicationPassword)
+	backupClient := login(t, address, nil, backupName, backupPassword)
 	var collected []byte
 	for {
 		var tail []byte
 		if len(collected) > 0 {
 			tail = collected[len(collected)-headerBytes:]
 		}
-		_, _, _, _, data := streamed(t, replicaClient, 0, uint64(len(collected)), tail)
+		_, _, _, _, data := streamed(t, backupClient, 0, uint64(len(collected)), tail)
 		if len(data) == 0 {
 			break
 		}
@@ -281,23 +281,23 @@ func TestStreamChunksAreWholeRecordsUnderTheLimit(t *testing.T) {
 }
 
 func TestTheStreamTakesFourReadsAtOnce(t *testing.T) {
-	runningServer, address := startPrimary(t, nil, keepLimits)
+	runningServer, address := startBackupServer(t, nil, keepLimits)
 	newProject(t, address, nil, "one")
 	for range concurrentStreamReads {
 		runningServer.streamReads <- struct{}{}
 	}
-	replicaClient := login(t, address, nil, replicationName, replicationPassword)
-	if err := replicaClient.send(streamRequest(0, 0, nil)); err != nil {
+	backupClient := login(t, address, nil, backupName, backupPassword)
+	if err := backupClient.send(streamRequest(0, 0, nil)); err != nil {
 		t.Fatal(err)
 	}
-	replicaClient.socket.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
-	if reply, err := replicaClient.receive(); err == nil {
+	backupClient.socket.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if reply, err := backupClient.receive(); err == nil {
 		t.Fatalf("a stream request answered %q while the four slots were held", reply)
 	}
-	replicaClient.reader.Reset(replicaClient.socket)
+	backupClient.reader.Reset(backupClient.socket)
 	<-runningServer.streamReads
-	replicaClient.socket.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if reply, err := replicaClient.receive(); err != nil || reply[0] != statusOK {
+	backupClient.socket.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if reply, err := backupClient.receive(); err != nil || reply[0] != statusOK {
 		t.Fatalf("after a slot was free the request answered %q, %v", reply, err)
 	}
 }

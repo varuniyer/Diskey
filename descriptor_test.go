@@ -40,11 +40,11 @@ func inherit(t *testing.T, built string, socket interface{ File() (*os.File, err
 	return process, line
 }
 
-// passwordFlags writes the administrative and replication password hashes and returns the flags that name them.
+// passwordFlags writes the administrative and backup password hashes and returns the flags that name them.
 func passwordFlags(t *testing.T) []string {
 	t.Helper()
 	var flags []string
-	for flag, password := range map[string]string{"-admin-password-hash": adminPassword, "-replication-password-hash": replicationPassword} {
+	for flag, password := range map[string]string{"-admin-password-hash": adminPassword, "-backup-password-hash": backupPassword} {
 		hash, err := hashPassword(password)
 		if err != nil {
 			t.Fatal(err)
@@ -95,7 +95,7 @@ func TestTheBinaryServesAnInheritedUnixSocket(t *testing.T) {
 		if value, _, _ := client.get(t, "k"); value != "v" {
 			t.Fatalf("k holds %q", value)
 		}
-		login(t, path, configuration, replicationName, replicationPassword)
+		login(t, path, configuration, backupName, backupPassword)
 		if err := process.Process.Signal(syscall.SIGTERM); err != nil {
 			t.Fatal(err)
 		}
@@ -112,8 +112,8 @@ func TestAUnixPeerLogsInAsALoopbackPeer(t *testing.T) {
 	built, flags := buildBinary(t), passwordFlags(t)
 	for networks, status := range map[string]byte{"127.0.0.0/8": statusOK, "::1/128": statusOK, "0.0.0.0/0": statusOK, "192.0.2.0/24,2001:db8::/64": statusAuthenticationFailed} {
 		listener := listenUnix(t, "unix")
-		inherit(t, built, listener, append([]string{"-admin-networks", networks, "-replication-networks", networks}, flags...)...)
-		for name, password := range map[string]string{adminName: adminPassword, replicationName: replicationPassword} {
+		inherit(t, built, listener, append([]string{"-admin-networks", networks, "-backup-networks", networks}, flags...)...)
+		for name, password := range map[string]string{adminName: adminPassword, backupName: backupPassword} {
 			if reply, err := connect(t, listener.Addr().String(), nil).call(helloFrame(name, password)); err != nil || len(reply) != 1 || reply[0] != status {
 				t.Errorf("with the networks %s the login of %s answers %v, %v", networks, name, reply, err)
 			}

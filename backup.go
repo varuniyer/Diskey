@@ -19,7 +19,7 @@ func backupCommand(arguments []string) {
 	data := flags.String("data-directory", "", "The server keeps the store in this directory.")
 	to := flags.String("to", "", "The backup goes into this existing empty directory.")
 	replicaOf := flags.String("replica-of", "", "The backup comes over the network from the server at this host and port, in place of -data-directory, and -to stays a backup.")
-	replicaPasswordFile := flags.String("replica-password-file", "", "With -replica-of, this file holds the replication credential's password in its first line, and its mode grants access to its owner alone.")
+	replicaPasswordFile := flags.String("replica-password-file", "", "With -replica-of, this file holds the backup credential's password in its first line, and its mode grants access to its owner alone.")
 	replicaCertificateAuthorityFile := flags.String("replica-certificate-authority-file", "", "With -replica-of, this file holds the certificates in PEM that the command trusts for the server, in place of the system's.")
 	flags.Parse(arguments)
 	if (*replicaOf != "") == (*data != "") || *to == "" || (*replicaOf != "") != (*replicaPasswordFile != "") || *replicaOf == "" && *replicaCertificateAuthorityFile != "" || flags.NArg() > 0 {
@@ -58,7 +58,7 @@ func backupFrom(ctx context.Context, address, password, replicaCertificateAuthor
 	if err != nil {
 		return summary, err
 	}
-	replica, err := newReplica(opened, address, replicationName, password, replicaCertificateAuthorityFile)
+	replica, err := newReplica(opened, address, backupName, password, replicaCertificateAuthorityFile)
 	if err == nil {
 		err = replica.connect(ctx)
 	}

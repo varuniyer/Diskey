@@ -19,7 +19,7 @@ diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash 
 | `-request-semaphore-bytes` and `-reply-semaphore-bytes` | The server bounds large requests and scan and multi-get replies with these semaphores, which hold 128 MiB each by default and at least 64 MiB and 8 MiB (see [Limits](limits.md#server)). |
 | `-checkpoint-bytes` | The bytes of changes in memory, or of the log's segment, at which a checkpoint is due, 128 MiB by default and at least 1 (see [Checkpoints](format.md#checkpoints)). |
 | `-log-retain-bytes` | The log before the checkpoint that stays for network backups to read, in bytes, 1 GiB by default. |
-| `-replication-password-hash` and `-replication-networks` | The file that holds the replication credential's password hash, and the networks from which it logs in, as prefixes with commas between them. The default is `127.0.0.0/8,::1/128`. A server admits network backups only when it has the hash (see [Network Backup](backup.md#network-backup)). |
+| `-backup-password-hash` and `-backup-networks` | The file that holds the backup credential's password hash, and the networks from which it logs in, as prefixes with commas between them. The default is `127.0.0.0/8,::1/128`. A server admits network backups only when it has the hash (see [Network Backup](backup.md#network-backup)). |
 
 With `-certificate` and `-key`, every connection is TLS under Go's default settings for a server, which accept TLS 1.2 and TLS 1.3. The server reads the two files once, at its start.
 
@@ -29,7 +29,7 @@ Without the two flags the server speaks the protocol over plain TCP, and it star
 
 With `-listen fd/N` the server accepts connections on descriptor N, a listening TCP or Unix stream socket that its parent process passes to it. An init that creates a Unix socket and passes it as descriptor 3 starts the server with `-listen fd/3`. The server ends TLS on that socket under `-certificate` and `-key` as it does on an address. The parent owns the socket's path and permissions, and the server leaves the path in place when it exits.
 
-A peer of a Unix socket runs on the server's machine and has no IP address, so `-admin-networks` and `-replication-networks` admit it when they hold `127.0.0.1` or `::1`, as their defaults do. Behind a proxy on the machine that connects to the socket, every client of the proxy therefore logs in from a loopback address, and the proxy's access rules decide which clients reach the administrative and replication credentials.
+A peer of a Unix socket runs on the server's machine and has no IP address, so `-admin-networks` and `-backup-networks` admit it when they hold `127.0.0.1` or `::1`, as their defaults do. Behind a proxy on the machine that connects to the socket, every client of the proxy therefore logs in from a loopback address, and the proxy's access rules decide which clients reach the administrative and backup credentials.
 
 The server writes its log to standard error. Its first line names the address that it listens on, which shows the port when `-listen` asks for port 0. On SIGTERM or SIGINT the server finishes the commit and the checkpoint in progress, closes the store, and exits.
 

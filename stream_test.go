@@ -10,19 +10,19 @@ import (
 	"github.com/varuniyer/diskey/store"
 )
 
-const replicationPassword = "the replication password"
+const backupPassword = "the backup password"
 
-// startPrimary serves a new store, over TLS when encryption is set, that admits replicas.
-func startPrimary(t *testing.T, encryption *tls.Config, adjust func(*limits)) (runningServer *server, address string) {
+// startBackupServer serves a new store, over TLS when encryption is set, that admits network backups.
+func startBackupServer(t *testing.T, encryption *tls.Config, adjust func(*limits)) (runningServer *server, address string) {
 	t.Helper()
 	runningServer, address = startServer(t, encryption, adjust)
-	admitReplicas(t, runningServer)
+	admitBackups(t, runningServer)
 	return runningServer, address
 }
 
-func admitReplicas(t *testing.T, runningServer *server) {
+func admitBackups(t *testing.T, runningServer *server) {
 	t.Helper()
-	hash, err := hashPassword(replicationPassword)
+	hash, err := hashPassword(backupPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func admitReplicas(t *testing.T, runningServer *server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := runningServer.admitReplication(check, []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}); err != nil {
+	if err := runningServer.admitBackup(check, []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -47,13 +47,13 @@ func streamed(t *testing.T, client *testClient, segment uint32, offset uint64, t
 }
 
 func TestStreamAnswersTheThreeStates(t *testing.T) {
-	primary, address := startPrimary(t, nil, keepLimits)
+	primary, address := startBackupServer(t, nil, keepLimits)
 	client := newProject(t, address, nil, "one")
 	for i := range 5 {
 		client.must(t, statusOK, putRequest(fmt.Sprint("k", i), "v"))
 	}
-	replicaClient := login(t, address, nil, replicationName, replicationPassword)
-	state, segment, size, sequence, data := streamed(t, replicaClient, 0, 0, nil)
+	backupClient := login(t, address, nil, backupName, backupPassword)
+	state, segment, size, sequence, data := streamed(t, backupClient, 0, 0, nil)
 	position, _ := primary.store.LogPosition()
 	if state != store.LogData || segment != 0 || int64(size) != position.Size || sequence != position.Sequence || int64(len(data)) != position.Size {
 		t.Fatalf("the first request returned state %d, segment %d, size %d, sequence %d, and %d bytes", state, segment, size, sequence, len(data))
@@ -70,7 +70,7 @@ func TestStreamAnswersTheThreeStates(t *testing.T) {
 		"an offset above 2^63":   {0, 1 << 63, tail, store.LogDiverged},
 		"a later segment":        {2, 0, nil, store.LogDiverged},
 	} {
-		if got, _, _, _, rest := streamed(t, replicaClient, ask.segment, ask.offset, ask.tail); got != ask.state || len(rest) != 0 {
+		if got, _, _, _, rest := streamed(t, backupClient, ask.segment, ask.offset, ask.tail); got != ask.state || len(rest) != 0 {
 			t.Errorf("%s: state %d with %d bytes, and the test expects %d", name, got, len(rest), ask.state)
 		}
 	}
@@ -80,11 +80,11 @@ func TestStreamAnswersTheThreeStates(t *testing.T) {
 const headerBytes = 12
 
 func TestStreamWaitsForANewCommit(t *testing.T) {
-	_, address := startPrimary(t, nil, func(serverLimits *limits) { serverLimits.streamWait = 3 * time.Second })
+	_, address := startBackupServer(t, nil, func(serverLimits *limits) { serverLimits.streamWait = 3 * time.Second })
 	client := newProject(t, address, nil, "one")
 	client.must(t, statusOK, putRequest("a", "1"))
-	replicaClient := login(t, address, nil, replicationName, replicationPassword)
-	_, _, size, _, data := streamed(t, replicaClient, 0, 0, nil)
+	backupClient := login(t, address, nil, backupName, backupPassword)
+	_, _, size, _, data := streamed(t, backupClient, 0, 0, nil)
 	tail := data[len(data)-headerBytes:]
 	// A request at the end of the log answers when a commit arrives, long before the wait ends.
 	go func() {
@@ -92,14 +92,14 @@ func TestStreamWaitsForANewCommit(t *testing.T) {
 		client.must(t, statusOK, putRequest("b", "2"))
 	}()
 	start := time.Now()
-	state, _, grown, _, more := streamed(t, replicaClient, 0, size, tail)
+	state, _, grown, _, more := streamed(t, backupClient, 0, size, tail)
 	if waited := time.Since(start); state != store.LogData || len(more) == 0 || grown <= size || waited < 150*time.Millisecond || waited > 2*time.Second {
 		t.Fatalf("the request answered state %d with %d bytes after %v", state, len(more), waited)
 	}
 	// With no commit, the answer holds no bytes after the wait.
 	tail = more[len(more)-headerBytes:]
 	start = time.Now()
-	if state, _, _, _, empty := streamed(t, replicaClient, 0, grown, tail); state != store.LogData || len(empty) != 0 || time.Since(start) < 2900*time.Millisecond {
+	if state, _, _, _, empty := streamed(t, backupClient, 0, grown, tail); state != store.LogData || len(empty) != 0 || time.Since(start) < 2900*time.Millisecond {
 		t.Fatalf("the idle request answered state %d with %d bytes after %v", state, len(empty), time.Since(start))
 	}
 }

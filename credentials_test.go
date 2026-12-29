@@ -97,7 +97,7 @@ func TestCredentialsChangeWhileTheServerRuns(t *testing.T) {
 	if _, _, found := login(t, address, nil, "one", "fourth").get(t, "k"); found {
 		t.Fatal("a deleted key of the project is found")
 	}
-	for _, name := range []string{"", adminName, replicationName, "One", "a b", "a\x00", "a/b", string(bytes.Repeat([]byte{'a'}, 65))} {
+	for _, name := range []string{"", adminName, backupName, "One", "a b", "a\x00", "a/b", string(bytes.Repeat([]byte{'a'}, 65))} {
 		admin.must(t, statusInvalid, setCredentialRequest(name, "password"))
 		admin.must(t, statusInvalid, appendBytes([]byte{operationDeleteCredential}, []byte(name)))
 		admin.must(t, statusInvalid, appendBytes([]byte{operationDeleteProjectKeys}, []byte(name)))
@@ -142,14 +142,14 @@ func TestDeletingManyKeysOfAProject(t *testing.T) {
 	}
 }
 
-// TestTheAdministrativeAndReplicationCredentialsLogInFromTheirNetworksAlone checks the server's choice with
+// TestTheAdministrativeAndBackupCredentialsLogInFromTheirNetworksAlone checks the server's choice with
 // connections whose remote addresses the test sets.
-func TestTheAdministrativeAndReplicationCredentialsLogInFromTheirNetworksAlone(t *testing.T) {
-	runningServer, _ := startPrimary(t, nil, keepLimits)
+func TestTheAdministrativeAndBackupCredentialsLogInFromTheirNetworksAlone(t *testing.T) {
+	runningServer, _ := startBackupServer(t, nil, keepLimits)
 	networks := []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/64")}
-	runningServer.credentials.adminNetworks, runningServer.credentials.replicationNetworks = networks, networks
-	for _, name := range []string{adminName, replicationName} {
-		password := map[string]string{adminName: adminPassword, replicationName: replicationPassword}[name]
+	runningServer.credentials.adminNetworks, runningServer.credentials.backupNetworks = networks, networks
+	for _, name := range []string{adminName, backupName} {
+		password := map[string]string{adminName: adminPassword, backupName: backupPassword}[name]
 		for remote, admitted := range map[string]bool{"192.0.2.9:40000": true, "[2001:db8::7]:40000": true, "[::ffff:192.0.2.9]:40000": true,
 			"127.0.0.1:40000": false, "198.51.100.1:40000": false, "[2001:db8:1::7]:40000": false} {
 			address, err := net.ResolveTCPAddr("tcp", remote)
@@ -307,42 +307,42 @@ func TestAProjectRangeDeleteStaysInsideItsPrefix(t *testing.T) {
 	admin.must(t, statusForbidden, rangeDeleteRequest("", "", everything))
 }
 
-// TestTheReplicationCredentialSendsTheStreamAlone requires the replication credential to log in, to send the
+// TestTheBackupCredentialSendsTheStreamAlone requires the backup credential to log in, to send the
 // stream request, and to get Forbidden for every other request, and the other credentials to get Forbidden for the stream.
-func TestTheReplicationCredentialSendsTheStreamAlone(t *testing.T) {
-	_, address := startPrimary(t, nil, keepLimits)
+func TestTheBackupCredentialSendsTheStreamAlone(t *testing.T) {
+	_, address := startBackupServer(t, nil, keepLimits)
 	project := newProject(t, address, nil, "one")
 	project.must(t, statusOK, putRequest("k", "v"))
-	replication := login(t, address, nil, replicationName, replicationPassword)
-	replication.must(t, statusOK, streamRequest(0, 0, nil))
+	backup := login(t, address, nil, backupName, backupPassword)
+	backup.must(t, statusOK, streamRequest(0, 0, nil))
 	for _, body := range definedRequests {
 		if body[0] != operationStream {
-			replication.must(t, statusForbidden, body)
+			backup.must(t, statusForbidden, body)
 		}
 	}
 	// The connection stays open after each refusal.
-	replication.must(t, statusOK, streamRequest(0, 0, nil))
+	backup.must(t, statusOK, streamRequest(0, 0, nil))
 	project.must(t, statusForbidden, streamRequest(0, 0, nil))
 	login(t, address, nil, adminName, adminPassword).must(t, statusForbidden, streamRequest(0, 0, nil))
 	// The credential's password and name are its own.
-	for _, wrong := range [][]byte{helloFrame(replicationName, adminPassword), helloFrame(replicationName, ""), helloFrame(adminName, replicationPassword),
-		helloFrame("one", replicationPassword), helloFrame(replicationName, "one password")} {
+	for _, wrong := range [][]byte{helloFrame(backupName, adminPassword), helloFrame(backupName, ""), helloFrame(adminName, backupPassword),
+		helloFrame("one", backupPassword), helloFrame(backupName, "one password")} {
 		if reply := attempt(t, address, wrong); !bytes.Equal(reply, []byte{statusAuthenticationFailed}) {
 			t.Errorf("the login %q answers %q", wrong, reply)
 		}
 	}
 	admin := login(t, address, nil, adminName, adminPassword)
-	admin.must(t, statusInvalid, setCredentialRequest(replicationName, "password"))
-	admin.must(t, statusInvalid, appendBytes([]byte{operationDeleteCredential}, []byte(replicationName)))
-	admin.must(t, statusInvalid, appendBytes([]byte{operationDeleteProjectKeys}, []byte(replicationName)))
+	admin.must(t, statusInvalid, setCredentialRequest(backupName, "password"))
+	admin.must(t, statusInvalid, appendBytes([]byte{operationDeleteCredential}, []byte(backupName)))
+	admin.must(t, statusInvalid, appendBytes([]byte{operationDeleteProjectKeys}, []byte(backupName)))
 }
 
-// TestAServerWithoutReplicationAdmitsNoReplica requires the name to fail as an unknown name does, and
-// requires a project of that name to stop a server that admits replicas.
-func TestAServerWithoutReplicationAdmitsNoReplica(t *testing.T) {
+// TestAServerWithoutABackupCredentialAdmitsNoBackup requires the name to fail as an unknown name does, and
+// requires a project of that name to stop a server that admits backups.
+func TestAServerWithoutABackupCredentialAdmitsNoBackup(t *testing.T) {
 	_, address := startServer(t, nil, keepLimits)
-	if reply := attempt(t, address, helloFrame(replicationName, replicationPassword)); !bytes.Equal(reply, []byte{statusAuthenticationFailed}) {
-		t.Fatalf("the replication login on a server without the credential answers %q", reply)
+	if reply := attempt(t, address, helloFrame(backupName, backupPassword)); !bytes.Equal(reply, []byte{statusAuthenticationFailed}) {
+		t.Fatalf("the backup login on a server without the credential answers %q", reply)
 	}
 	opened, err := store.Open(t.TempDir())
 	if err != nil {
@@ -351,14 +351,14 @@ func TestAServerWithoutReplicationAdmitsNoReplica(t *testing.T) {
 	defer opened.Close()
 	hash, _ := hashPassword("older")
 	if err := opened.Update(func(transaction *store.Transaction) error {
-		transaction.Put([]byte(credentialKeyStart+replicationName), []byte(hash))
+		transaction.Put([]byte(credentialKeyStart+backupName), []byte(hash))
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	runningServer, _ := serveStore(t, opened, nil, keepLimits)
 	check, _ := readPasswordHash(hash)
-	if err := runningServer.admitReplication(check, nil); err == nil {
-		t.Fatal("a server with a project named replication admitted replicas")
+	if err := runningServer.admitBackup(check, nil); err == nil {
+		t.Fatal("a server with a project named backup admitted backups")
 	}
 }

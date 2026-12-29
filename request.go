@@ -6,7 +6,7 @@ import "encoding/binary"
 const protocolVersion = 1
 
 // These are a request's operations. The administrative ones are 16 to 19 and 22, and the
-// replication credential's is 20.
+// backup credential's is 20.
 const (
 	operationGet                      = 1
 	operationMultiGet                 = 2

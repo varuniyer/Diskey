@@ -146,8 +146,8 @@ func main() {
 	keyFile := flag.String("key", "", "This file holds the certificate's private key in PEM.")
 	adminHashFile := flag.String("admin-password-hash", "", "This file holds the line that \"diskey hash\" printed for the administrative password.")
 	adminNetworkList := flag.String("admin-networks", "127.0.0.0/8,::1/128", "The administrative credential logs in from these networks, which commas separate.")
-	replicationHashFile := flag.String("replication-password-hash", "", "This file holds the line that \"diskey hash\" printed for the password of the replication credential, which network backups log in with.")
-	replicationNetworkList := flag.String("replication-networks", "127.0.0.0/8,::1/128", "The replication credential logs in from these networks, which commas separate.")
+	backupHashFile := flag.String("backup-password-hash", "", "This file holds the line that \"diskey hash\" printed for the password of the backup credential, which network backups log in with.")
+	backupNetworkList := flag.String("backup-networks", "127.0.0.0/8,::1/128", "The backup credential logs in from these networks, which commas separate.")
 	compressMinimum := flag.Int("compress-minimum-bytes", 256, "The server compresses each value of at least this many bytes when it commits it.")
 	compressionLevel := flag.Int("compression-level", 5, "The server compresses values with deflate at this level, from 1 to 9.")
 	cacheBytes := flag.Int("cache-bytes", store.DefaultOptions.CacheBytes, "The server keeps at most about this many bytes of the tree's decoded nodes in memory.")
@@ -213,16 +213,16 @@ func main() {
 		log.Fatal(err)
 	}
 	server.requestSemaphore, server.replySemaphore = newByteSemaphore(*requestSemaphoreBytes), newByteSemaphore(*replySemaphoreBytes)
-	if *replicationHashFile != "" {
-		replicationHash, err := os.ReadFile(*replicationHashFile)
+	if *backupHashFile != "" {
+		backupHash, err := os.ReadFile(*backupHashFile)
 		if err != nil {
 			log.Fatal(err)
 		}
-		replication, err := readPasswordHash(strings.TrimSpace(string(replicationHash)))
+		backup, err := readPasswordHash(strings.TrimSpace(string(backupHash)))
 		if err != nil {
 			log.Fatal(err)
 		}
-		if err := server.admitReplication(replication, networksOf(*replicationNetworkList)); err != nil {
+		if err := server.admitBackup(backup, networksOf(*backupNetworkList)); err != nil {
 			log.Fatal(err)
 		}
 	}
