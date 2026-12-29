@@ -132,7 +132,7 @@ type CheckpointCopy struct {
 	size  int64
 }
 
-func (store *Store) temporaryTree() string { return filepath.Join(store.directory, temporaryTreeName) }
+func (store *Store) temporaryTree() string { return temporaryTree(store.directory) }
 
 func (store *Store) BeginCheckpointCopy() (*CheckpointCopy, error) {
 	opened, err := store.files.OpenFile(store.temporaryTree(), os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)

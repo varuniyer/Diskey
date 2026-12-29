@@ -12,6 +12,8 @@ A backup holds every commit that the store acknowledged before `Backup` read the
 
 `store.Verify(directory)` returns a `Summary` for a directory's store. It checks every page that the checkpoint reaches, the order of the keys, the number of keys that each inner node states, that each page is in use or free, the size of each value file, each large value's record, each file's count of dead bytes, and every record of the log after the checkpoint. It returns an error for damage and for a segment that ends anywhere but at a marker.
 
+`Store.SendBackup(add)` passes each file that a backup of an open store holds to `add`, as a kind, a number, and a reader. `NewBackup(to)` returns a `BackupWriter` for an existing empty directory. Its `Add` takes those three. Its `Finish` verifies the files and renames the tree. Its `Abort` removes what an unfinished backup wrote. `Backup` joins the two.
+
 ## Commands
 
 ```

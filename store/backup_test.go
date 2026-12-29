@@ -484,3 +484,36 @@ func TestBackupFaults(t *testing.T) {
 	}
 	t.Logf("A fault ran at %d points of a backup with %d violations.", points, failures)
 }
+
+// TestBackupWriterRefusesWhatABackupDoesNotHold gives a writer a file of each shape that a backup lacks, a file
+// twice, and a file whose content ends early. Each fails, and Abort leaves the directory empty.
+func TestBackupWriterRefusesWhatABackupDoesNotHold(t *testing.T) {
+	destination := newMemoryFileSystem(nil)
+	backup, err := newBackup(destination, "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := backup.Add(SegmentFile, 0, strings.NewReader("")); err != nil {
+		t.Fatal(err)
+	}
+	for name, add := range map[string]struct {
+		kind    byte
+		number  uint64
+		content io.Reader
+	}{
+		"no kind":               {0, 0, strings.NewReader("")},
+		"an unknown kind":       {SegmentFile + 1, 0, strings.NewReader("")},
+		"a second tree":         {TreeFile, 1, strings.NewReader("")},
+		"a segment past 32 bit": {SegmentFile, 1 << 32, strings.NewReader("")},
+		"a file twice":          {SegmentFile, 0, strings.NewReader("")},
+		"an early end":          {ValueFile, 1, &exactReader{strings.NewReader("ab"), 3}},
+	} {
+		if err := backup.Add(add.kind, add.number, add.content); err == nil {
+			t.Errorf("%s: the writer took it", name)
+		}
+	}
+	backup.Abort()
+	if files := destination.volatile(); len(files) > 0 {
+		t.Errorf("an aborted backup left %v", slices.Sorted(maps.Keys(files)))
+	}
+}
