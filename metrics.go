@@ -28,7 +28,7 @@ var operationNames = [...]string{
 var statusNames = [...]string{
 	statusOK: "ok", statusRefused: "refused", statusMalformed: "malformed", statusForbidden: "forbidden",
 	statusAuthenticationFailed: "authentication_failed", statusUnsupportedVersion: "unsupported_version",
-	statusTooLarge: "too_large", statusInvalid: "invalid", statusFailed: "failed", statusReplica: "replica",
+	statusTooLarge: "too_large", statusInvalid: "invalid", statusFailed: "failed",
 }
 
 // metrics are the server's counts since its start, and the connections that are open now.

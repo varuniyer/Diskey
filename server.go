@@ -85,43 +85,26 @@ func newServer(opened *store.Store, admin *passwordCheck, adminNetworks []netip.
 		requestSemaphore: newByteSemaphore(semaphoreBytes), replySemaphore: newByteSemaphore(semaphoreBytes),
 		pending: make(chan *submission, maxConnections), administering: make(chan struct{}, 1), streamReads: make(chan struct{}, concurrentStreamReads),
 		credentials: credentials{projects: map[string]*credential{}, admin: newCredential(nil, admin, ""), adminNetworks: adminNetworks, unknown: unknownCheck}}
-	return server, server.reloadCredentials()
+	return server, server.loadCredentials()
 }
 
-// reloadCredentials makes the projects' credentials in memory equal the hashes that the store holds. A
-// credential whose hash is unchanged stays, with its connections.
-func (server *server) reloadCredentials() error {
-	var stored map[string]string
-	err := server.store.View(func(reader store.Reader) error {
+// loadCredentials runs once, before the server accepts a connection.
+func (server *server) loadCredentials() error {
+	return server.store.View(func(reader store.Reader) error {
 		entries, _, err := reader.Scan(store.Range{Prefix: []byte(credentialKeyStart)}, false, math.MaxInt)
-		stored = map[string]string{}
-		for _, entry := range entries {
-			stored[string(entry.Key[len(credentialKeyStart):])] = string(entry.Value)
-		}
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	server.credentials.changing.Lock()
-	held := maps.Clone(server.credentials.projects)
-	server.credentials.changing.Unlock()
-	for name, hash := range stored {
-		if earlier, found := held[name]; found && earlier.hash == hash {
-			continue
-		}
-		check, err := readPasswordHash(hash)
 		if err != nil {
-			return fmt.Errorf("the stored credential of %s: %w", name, err)
+			return err
 		}
-		server.credentials.replace(name, newCredential(projectPrefix(name), check, hash))
-	}
-	for name := range held {
-		if _, found := stored[name]; !found {
-			server.credentials.replace(name, nil)
+		for _, entry := range entries {
+			name, hash := string(entry.Key[len(credentialKeyStart):]), string(entry.Value)
+			check, err := readPasswordHash(hash)
+			if err != nil {
+				return fmt.Errorf("the stored credential of %s: %w", name, err)
+			}
+			server.credentials.replace(name, newCredential(projectPrefix(name), check, hash))
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // admitReplication makes the replication credential, which logs in from networks. It stops when a project

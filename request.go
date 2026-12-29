@@ -42,7 +42,6 @@ const (
 	statusTooLarge             = 6
 	statusInvalid              = 7
 	statusFailed               = 8
-	statusReplica              = 9
 )
 
 const (
