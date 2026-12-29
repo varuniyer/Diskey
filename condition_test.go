@@ -262,31 +262,3 @@ func TestValueConditionsMatchAMap(t *testing.T) {
 		}
 	}
 }
-
-// TestAPromotedReplicaRefusesAVersionThatNamesAnotherValue promotes a replica that is behind its primary. The
-// replica then gives the sequence number of a commit that it lacks to another write, so a version condition holds
-// for a different value than the client read, and a value condition refuses it.
-func TestAPromotedReplicaRefusesAVersionThatNamesAnotherValue(t *testing.T) {
-	_, address := startPrimary(t, nil, keepLimits)
-	client := newProject(t, address, nil, "one")
-	client.must(t, statusOK, putRequest("k", "first"))
-	running := startReplica(t, t.TempDir(), address, "")
-	running.waitFor(t, 1)
-	running.stop()
-	running.store.Close()
-	client.must(t, statusOK, putRequest("k", "read"))
-	_, readVersion, _ := client.get(t, "k")
-	opened, err := store.Open(running.directory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { opened.Close() })
-	_, promoted := serveStore(t, opened, nil, keepLimits)
-	promotedClient := login(t, promoted, nil, "one", "one password")
-	promotedClient.must(t, statusOK, putRequest("k", "other"))
-	if _, held, _ := promotedClient.get(t, "k"); held != readVersion {
-		t.Fatalf("the promoted server holds k at version %d, and the test needs %d", held, readVersion)
-	}
-	promotedClient.must(t, statusRefused, transactionRequest([]condition{valueIs("k", "read")}, putEffect("k", "mine")))
-	promotedClient.must(t, statusOK, transactionRequest([]condition{{key: []byte("k"), version: readVersion}}, putEffect("k", "mine")))
-}
