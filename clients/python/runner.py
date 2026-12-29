@@ -120,10 +120,6 @@ def _groups(groups: list[tuple[bytes, int]]) -> _Reply:
 
 def _failure(raised: Exception) -> _Reply:
     match raised:
-        case diskey.UnconfirmedWrite():
-            return _Reply(error="unconfirmed", message=str(raised), status=raised.status, sequence=raised.sequence)
-        case diskey.TooFewReplicas():
-            return _Reply(error="too_few_replicas", message=str(raised), status=raised.status)
         case diskey.ServerError():
             return _Reply(error="server", message=str(raised), status=raised.status)
         case diskey.ReadSetChanged():

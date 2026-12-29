@@ -7,6 +7,8 @@ import (
 	"runtime"
 	runtimemetrics "runtime/metrics"
 	"sync/atomic"
+
+	"github.com/varuniyer/diskey/store"
 )
 
 // operationNames are the label values of the requests' operations.
@@ -27,7 +29,6 @@ var statusNames = [...]string{
 	statusOK: "ok", statusRefused: "refused", statusMalformed: "malformed", statusForbidden: "forbidden",
 	statusAuthenticationFailed: "authentication_failed", statusUnsupportedVersion: "unsupported_version",
 	statusTooLarge: "too_large", statusInvalid: "invalid", statusFailed: "failed", statusReplica: "replica",
-	statusTooFewReplicas: "too_few_replicas", statusUnconfirmed: "unconfirmed",
 }
 
 // metrics are the server's counts since its start, and the connections that are open now.
@@ -43,7 +44,8 @@ func (counted *metrics) count(operation byte) { counted.requests[operation].Add(
 
 // writeMetrics answers with the server's metrics in Prometheus's text format.
 func (server *server) writeMetrics(response http.ResponseWriter, _ *http.Request) {
-	sequence, err := server.committed()
+	var sequence uint64
+	err := server.store.View(func(reader store.Reader) error { sequence = reader.CommittedSequence(); return nil })
 	if err != nil {
 		http.Error(response, "The store's state cannot be read.", http.StatusInternalServerError)
 		return
@@ -71,10 +73,6 @@ func (server *server) writeMetrics(response http.ResponseWriter, _ *http.Request
 	single("diskey_sequence", "gauge", "The sequence number of the last commit.", sequence)
 	single("diskey_connections", "gauge", "Open client connections.", uint64(server.metrics.connections.Load()))
 	single("diskey_snapshots", "gauge", "Snapshots that connections hold.", uint64(len(server.snapshots)))
-	if acknowledgments := server.acknowledgments.Load(); acknowledgments != nil {
-		single("diskey_replicas_required", "gauge", "Replicas that a write waits for.", uint64(acknowledgments.Required()))
-		single("diskey_replicas_up_to_date", "gauge", "Replicas that are up to date.", uint64(acknowledgments.CountUpToDate()))
-	}
 	heap := []runtimemetrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
 	runtimemetrics.Read(heap)
 	single("go_memstats_heap_alloc_bytes", "gauge", "Bytes of allocated heap objects.", heap[0].Value.Uint64())

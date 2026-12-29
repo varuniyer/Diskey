@@ -43,8 +43,6 @@ const (
 	statusInvalid              = 7
 	statusFailed               = 8
 	statusReplica              = 9
-	statusTooFewReplicas       = 10
-	statusUnconfirmed          = 11
 )
 
 const (

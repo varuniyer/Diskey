@@ -107,10 +107,6 @@ func (reply runnerReply) failure() error {
 		return nil
 	case "server":
 		return &server
-	case "too_few_replicas":
-		return &client.TooFewReplicas{ServerError: server}
-	case "unconfirmed":
-		return &client.UnconfirmedWrite{ServerError: server, Sequence: reply.Sequence}
 	case "read_set_changed":
 		return client.ErrReadSetChanged
 	case "certificate":

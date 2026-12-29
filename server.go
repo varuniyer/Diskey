@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
-	"log"
 	"maps"
 	"math"
 	"net"
@@ -13,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/varuniyer/diskey/store"
@@ -21,27 +19,25 @@ import (
 
 // These are the server's limits. A frame's length counts its body.
 const (
-	maxConnections            = 4096
-	authenticationDeadline    = 10 * time.Second
-	defaultStallTimeout       = 10 * time.Second
-	idleTimeout               = 5 * time.Minute
-	maxHelloBytes             = 4096
-	maxRequestBytes           = 64 << 20
-	maxReplyBytes             = 8 << 20
-	streamChunkBytes          = 8 << 20
-	streamWait                = 5 * time.Second
-	replicaLiveness           = 10 * time.Second
-	defaultSynchronousTimeout = 10 * time.Second
-	concurrentStreamReads     = 4
-	maxStreamReplyBytes       = 128 << 20
-	scanPage                  = 1024
-	maxKeptFrameBytes         = 64 << 10
-	largeBytes                = 256 << 10
-	semaphoreBytes            = 128 << 20
-	deletedKeysPerCommit      = 4096
-	maxRangeDeleteKeys        = 100_000
-	maxSnapshots              = 16
-	snapshotLifetime          = time.Minute
+	maxConnections         = 4096
+	authenticationDeadline = 10 * time.Second
+	defaultStallTimeout    = 10 * time.Second
+	idleTimeout            = 5 * time.Minute
+	maxHelloBytes          = 4096
+	maxRequestBytes        = 64 << 20
+	maxReplyBytes          = 8 << 20
+	streamChunkBytes       = 8 << 20
+	streamWait             = 5 * time.Second
+	concurrentStreamReads  = 4
+	maxStreamReplyBytes    = 128 << 20
+	scanPage               = 1024
+	maxKeptFrameBytes      = 64 << 10
+	largeBytes             = 256 << 10
+	semaphoreBytes         = 128 << 20
+	deletedKeysPerCommit   = 4096
+	maxRangeDeleteKeys     = 100_000
+	maxSnapshots           = 16
+	snapshotLifetime       = time.Minute
 )
 
 // limits holds the limits that a test lowers on its own server.
@@ -54,8 +50,6 @@ type limits struct {
 	streamChunkBytes       int
 	streamWait             time.Duration
 	failCommit             func() bool
-	replicaLiveness        time.Duration
-	synchronousTimeout     time.Duration
 	stallTimeout           time.Duration
 	snapshotLifetime       time.Duration
 }
@@ -73,7 +67,6 @@ type server struct {
 	streamReads      chan struct{}
 	requestSemaphore byteSemaphore
 	replySemaphore   byteSemaphore
-	acknowledgments  atomic.Pointer[store.Acknowledgments]
 	snapshots        chan struct{}
 	metrics          metrics
 }
@@ -88,7 +81,7 @@ func newServer(opened *store.Store, admin *passwordCheck, adminNetworks []netip.
 	if err != nil {
 		return nil, err
 	}
-	server := &server{limits: limits{maxConnections, authenticationDeadline, idleTimeout, groupBytes, returnedBytes, streamChunkBytes, streamWait, nil, replicaLiveness, defaultSynchronousTimeout, defaultStallTimeout, snapshotLifetime}, store: opened,
+	server := &server{limits: limits{maxConnections, authenticationDeadline, idleTimeout, groupBytes, returnedBytes, streamChunkBytes, streamWait, nil, defaultStallTimeout, snapshotLifetime}, store: opened,
 		snapshots:        make(chan struct{}, maxSnapshots),
 		requestSemaphore: newByteSemaphore(semaphoreBytes), replySemaphore: newByteSemaphore(semaphoreBytes),
 		pending: make(chan *submission, maxConnections), administering: make(chan struct{}, 1), streamReads: make(chan struct{}, concurrentStreamReads),
@@ -144,49 +137,10 @@ func (server *server) admitReplication(check *passwordCheck, networks []netip.Pr
 	return nil
 }
 
-// committed returns the sequence number of the store's last commit.
-func (server *server) committed() (sequence uint64, err error) {
-	err = server.store.View(func(reader store.Reader) error { sequence = reader.CommittedSequence(); return nil })
-	return sequence, err
-}
-
-// waitForReplicas makes the server answer a write only after required replicas hold it.
-func (server *server) waitForReplicas(required int) {
-	server.acknowledgments.Store(store.NewAcknowledgments(required, server.limits.replicaLiveness, time.Now))
-}
-
-// logReplicas logs the replicas that the primary counts once a minute, beside the replica's own lag line.
-func (server *server) logReplicas() {
-	for range time.Tick(time.Minute) {
-		acknowledgments := server.acknowledgments.Load()
-		log.Printf("%d of the %d replicas that writes wait for are up to date, and the replicas reported the sequence numbers %v.",
-			acknowledgments.CountUpToDate(), acknowledgments.Required(), acknowledgments.Sequences())
-	}
-}
-
-// submit queues a submission and waits for its commit, and with synchronous replicas it answers the status Too Few
-// Replicas before the commit when fewer than the required replicas are up to date, and the status Unconfirmed after it
-// when the required replicas do not confirm the commit within the timeout.
+// submit queues a submission and waits for its commit.
 func (server *server) submit(submitted *submission) {
-	acknowledgments := server.acknowledgments.Load()
-	if acknowledgments != nil && !acknowledgments.HasEnoughReplicas() {
-		for _, queued := range submitted.writes {
-			queued.reply = []byte{statusTooFewReplicas}
-		}
-		return
-	}
 	server.pending <- submitted
 	<-submitted.done
-	if acknowledgments == nil || !slices.ContainsFunc(submitted.writes, func(queued *write) bool { return queued.reply[0] == statusOK }) {
-		return
-	}
-	if !acknowledgments.Wait(submitted.through, server.limits.synchronousTimeout) {
-		for _, queued := range submitted.writes {
-			if queued.reply[0] == statusOK {
-				queued.reply = binary.BigEndian.AppendUint64([]byte{statusUnconfirmed}, submitted.through)
-			}
-		}
-	}
 }
 
 // projectPrefix returns the prefix of a project, which starts each of its stored keys. A name

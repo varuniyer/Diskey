@@ -42,10 +42,8 @@ const (
 	operationDeleteProjectKeys        = 19
 	operationSetCompressionDictionary = 22
 
-	statusOK             = 0
-	statusRefused        = 1
-	statusTooFewReplicas = 10
-	statusUnconfirmed    = 11
+	statusOK      = 0
+	statusRefused = 1
 
 	flagKeysOnly = 1
 	flagReverse  = 2
@@ -81,23 +79,6 @@ type ServerError struct {
 func (e *ServerError) Error() string {
 	return fmt.Sprintf("The server answered the status %d. %s", e.Status, e.Text)
 }
-
-// A TooFewReplicas is a write that the primary refused before it committed it, because fewer replicas are up
-// to date than its -synchronous-replicas flag requires.
-type TooFewReplicas struct{ ServerError }
-
-// Unwrap lets errors.As find the ServerError.
-func (e *TooFewReplicas) Unwrap() error { return &e.ServerError }
-
-// An UnconfirmedWrite is a write that the primary committed and that the required replicas had yet to confirm
-// at -synchronous-timeout. The write stays committed at Sequence, and a failover may lose it.
-type UnconfirmedWrite struct {
-	ServerError
-	Sequence uint64
-}
-
-// Unwrap lets errors.As find the ServerError.
-func (e *UnconfirmedWrite) Unwrap() error { return &e.ServerError }
 
 var errShortReply = errors.New("The reply ends inside a field.")
 
@@ -413,13 +394,6 @@ func (c *Client) receive() (fields, error) {
 		return fields{}, errShortReply
 	}
 	switch status, text := reply[0], reply[1:]; {
-	case status == statusTooFewReplicas:
-		return fields{}, &TooFewReplicas{ServerError{status, string(text)}}
-	case status == statusUnconfirmed:
-		rest := fields{rest: text}
-		sequence := rest.uint64()
-		return fields{}, errors.Join(rest.err, &UnconfirmedWrite{
-			ServerError{status, fmt.Sprintf("The write is committed through sequence number %d.", sequence)}, sequence})
 	case status > statusRefused:
 		return fields{}, &ServerError{status, string(text)}
 	default:
