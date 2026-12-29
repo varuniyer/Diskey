@@ -2,12 +2,14 @@ package store
 
 import (
 	"bufio"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // The kinds of the files that a backup holds. The tree's file has the number 0, and each other file has the number
@@ -39,6 +41,99 @@ func (store *Store) SendBackup(add func(kind byte, number uint64, content io.Rea
 	return sendBackup(store.files, store.directory, add)
 }
 
+// sendBackup passes each file of a backup of the store in data to add.
+func sendBackup(source fileSystem, data string, add func(kind byte, number uint64, content io.Reader) error) error {
+	snapshot, err := openBackup(source, data, nil)
+	if err != nil {
+		return err
+	}
+	defer snapshot.Close()
+	start := int64(0)
+	for _, held := range snapshot.Files {
+		if err := add(held.Kind, held.Number, &exactReader{io.NewSectionReader(snapshot, start, held.Size), held.Size}); err != nil {
+			return err
+		}
+		start += held.Size
+	}
+	return nil
+}
+
+// A BackupFile is one file of a backup.
+type BackupFile struct {
+	Kind   byte
+	Number uint64
+	Size   int64
+}
+
+// ErrBackupChanged is the error of resuming a backup whose bytes a checkpoint may have changed.
+var ErrBackupChanged = errors.New("the store has checkpointed since the backup started, so the backup cannot resume")
+
+// A backupID states what fixes a backup's bytes: the checkpoint, and the end of the log that follows it.
+type backupID struct {
+	Root     rootRecord
+	Segment  uint32
+	End      uint64
+	Checksum uint32
+}
+
+// A BackupSnapshot is one backup of a store: the files that Files lists, whose bytes ReadAt reads as one run, the
+// tree's pages, the value files, and the segments through their markers. ID names those bytes to OpenBackup. A
+// shared lock on the tree keeps them readable while commits and checkpoints run, until Close.
+type BackupSnapshot struct {
+	ID      []byte
+	Files   []BackupFile
+	Size    int64
+	pages   *pager
+	sources []io.ReaderAt
+	opened  []file
+}
+
+// OpenBackup returns what a backup of the store holds now when id is empty. Otherwise it returns the backup that
+// id names, or ErrBackupChanged once a checkpoint has followed it. Only a checkpoint reuses a page of the tree or
+// removes a value file or a segment, and the log before a marker stays as it is, so a restart keeps the backup too.
+func (store *Store) OpenBackup(id []byte) (*BackupSnapshot, error) {
+	return openBackup(store.files, store.directory, id)
+}
+
+func (snapshot *BackupSnapshot) add(kind byte, number uint64, size int64, source io.ReaderAt) {
+	snapshot.Files = append(snapshot.Files, BackupFile{kind, number, size})
+	snapshot.sources = append(snapshot.sources, source)
+	snapshot.Size += size
+}
+
+// ReadAt reads the bytes of the backup from offset, across the ends of its files. It fails when a file ends before
+// the size that Files states.
+func (snapshot *BackupSnapshot) ReadAt(to []byte, offset int64) (read int, err error) {
+	start := int64(0)
+	for i, held := range snapshot.Files {
+		if at := offset + int64(read) - start; read < len(to) && at < held.Size {
+			piece := to[read:][:min(int64(len(to)-read), held.Size-at)]
+			found, err := snapshot.sources[i].ReadAt(piece, at)
+			if read += found; found < len(piece) {
+				if err == nil || err == io.EOF {
+					err = io.ErrUnexpectedEOF
+				}
+				return read, err
+			}
+		}
+		start += held.Size
+	}
+	if read < len(to) {
+		err = io.EOF
+	}
+	return read, err
+}
+
+// Close releases the lock and the files.
+func (snapshot *BackupSnapshot) Close() error {
+	var errs []error
+	for _, opened := range snapshot.opened {
+		errs = append(errs, opened.Close())
+	}
+	snapshot.pages.close()
+	return errors.Join(errs...)
+}
+
 func openSharedCheckpoint(files fileSystem, directory, name string) (*pager, rootRecord, error) {
 	tree, err := files.OpenFile(filepath.Join(directory, name), os.O_RDONLY, 0)
 	if err != nil {
@@ -57,76 +152,99 @@ func openSharedCheckpoint(files fileSystem, directory, name string) (*pager, roo
 	return pages, root, nil
 }
 
-// sendBackup is what a backup of the store in data holds: the pages of the last checkpoint's tree, the value
-// files that it names, and each following segment through its last marker.
-func sendBackup(source fileSystem, data string, add func(kind byte, number uint64, content io.Reader) error) error {
+// openBackup returns what a backup of the store in data holds, as OpenBackup does.
+func openBackup(source fileSystem, data string, id []byte) (snapshot *BackupSnapshot, err error) {
 	pages, root, err := openSharedCheckpoint(source, data, treeName)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer pages.close()
+	held := &BackupSnapshot{pages: pages}
+	defer func() {
+		if err != nil {
+			held.Close()
+			snapshot = nil
+		}
+	}()
+	open := func(path string) (file, error) {
+		opened, err := source.OpenFile(path, os.O_RDONLY, 0)
+		if err == nil {
+			held.opened = append(held.opened, opened)
+		}
+		return opened, err
+	}
+	var stated backupID
+	if len(id) > 0 {
+		if read, err := binary.Decode(id, binary.BigEndian, &stated); err != nil || read != len(id) || stated.Root != root {
+			return nil, ErrBackupChanged
+		}
+	}
 	valueFiles, err := pages.valueFilesOf(root)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	opened := make([]file, len(valueFiles))
-	for i, held := range valueFiles {
-		if opened[i], err = source.OpenFile(valuePath(data, held.number), os.O_RDONLY, 0); err != nil {
-			return err
+	held.add(TreeFile, 0, int64(root.Pages)*int64(pageBytes), treeImage{pages.file, root})
+	for _, values := range valueFiles {
+		opened, err := open(valuePath(data, values.number))
+		if err != nil {
+			return nil, err
 		}
-		defer opened[i].Close()
+		held.add(ValueFile, values.number, int64(values.size), opened)
 	}
 	segments, err := logSegments(source, data)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	following, err := followingSegments(segments, root)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	// The ends are taken before any file is sent, so a slow reader leaves the commits that the backup holds as
-	// they are. The bytes before a marker stay as they are.
-	ends := make([]int64, len(following))
-	checksum := root.Checksum
+	if len(id) > 0 {
+		at, found := slices.BinarySearch(following, stated.Segment)
+		if !found {
+			return nil, ErrBackupChanged
+		}
+		following = following[:at+1]
+	}
+	// The bytes before a marker stay as they are.
+	last := backupID{Root: root, Checksum: root.Checksum}
 	for i, segment := range following {
+		// The last segment of a backup that resumes ends where it did.
+		var limit *int64
+		if len(id) > 0 && segment == stated.Segment {
+			end := int64(stated.End)
+			limit = &end
+		}
+		var end int64
 		// A bad record that bytes follow is damage, and a second read tells it from a read that raced a writer.
 		for attempt := 0; ; attempt++ {
-			end, after, err := markedEnd(source, segmentPath(data, segment), segment, checksum, i == len(following)-1)
+			var after uint32
+			end, after, err = markedEnd(source, segmentPath(data, segment), segment, last.Checksum, i == len(following)-1, limit)
 			if attempt == 0 && errors.As(err, new(*damageError)) {
 				continue
 			}
 			if err != nil {
-				return err
+				return nil, err
 			}
-			ends[i], checksum = end, after
+			last.Segment, last.End, last.Checksum = segment, uint64(end), after
 			break
 		}
-	}
-	if err := add(TreeFile, 0, &treeImage{tree: pages.file, root: root}); err != nil {
-		return err
-	}
-	for i, held := range valueFiles {
-		if err := add(ValueFile, held.number, &exactReader{opened[i], int64(held.size)}); err != nil {
-			return err
-		}
-	}
-	for i, segment := range following {
-		logFile, err := source.OpenFile(segmentPath(data, segment), os.O_RDONLY, 0)
+		opened, err := open(segmentPath(data, segment))
 		if err != nil {
-			return err
+			return nil, err
 		}
-		err = add(SegmentFile, uint64(segment), &exactReader{logFile, ends[i]})
-		if err := errors.Join(err, logFile.Close()); err != nil {
-			return err
-		}
+		held.add(SegmentFile, uint64(segment), end, opened)
 	}
-	return nil
+	if len(id) > 0 && last != stated {
+		return nil, ErrBackupChanged
+	}
+	held.ID, _ = binary.Append(nil, binary.BigEndian, last)
+	return held, nil
 }
 
-// markedEnd returns the offset after the last marker of the segment at path, whose records continue checksum, and
-// the chained checksum there. The records after the last marker are a commit that awaits its marker.
-// It is a function of its own so that its deferred close runs after each attempt.
-func markedEnd(source fileSystem, path string, segment, checksum uint32, last bool) (end int64, after uint32, err error) {
+// markedEnd returns the offset after the last marker of the segment at path, whose records continue checksum, and the
+// checksum there. A limit ends the reading, and a segment shorter than it is ErrBackupChanged. It is a function of
+// its own so that its deferred close runs after each attempt.
+func markedEnd(source fileSystem, path string, segment, checksum uint32, last bool, limit *int64) (end int64, after uint32, err error) {
 	logFile, err := source.OpenFile(path, os.O_RDONLY, 0)
 	if err != nil {
 		return 0, 0, err
@@ -136,6 +254,12 @@ func markedEnd(source fileSystem, path string, segment, checksum uint32, last bo
 	if err != nil {
 		return 0, 0, err
 	}
+	if limit != nil {
+		if *limit > size {
+			return 0, 0, ErrBackupChanged
+		}
+		size = *limit
+	}
 	after = checksum
 	good, err := readRecords(logFile, segment, checksum, size, func(record logRecord) error {
 		if record.isMarker {
@@ -143,6 +267,9 @@ func markedEnd(source fileSystem, path string, segment, checksum uint32, last bo
 		}
 		return nil
 	})
+	if err == nil && limit != nil && end != *limit {
+		err = ErrBackupChanged
+	}
 	// A segment ends at a marker before the next one starts, so an earlier one that ends elsewhere is damaged.
 	if err == nil && !last && (good != size || end != good) {
 		err = &damageError{segment, good, size}
@@ -153,18 +280,13 @@ func markedEnd(source fileSystem, path string, segment, checksum uint32, last bo
 // A treeImage reads the pages of the tree's file that the root covers, with the root alone in its slot. A page
 // that the checkpoint leaves unused reads as whatever it holds.
 type treeImage struct {
-	tree   file
-	root   rootRecord
-	offset int64
+	tree file
+	root rootRecord
 }
 
-func (image *treeImage) Read(to []byte) (int, error) {
-	to = to[:min(int64(len(to)), int64(image.root.Pages)*int64(pageBytes)-image.offset)]
-	if len(to) == 0 {
-		return 0, io.EOF
-	}
+func (image treeImage) ReadAt(to []byte, offset int64) (int, error) {
 	clear(to)
-	if _, err := image.tree.ReadAt(to, image.offset); err != nil && err != io.EOF {
+	if _, err := image.tree.ReadAt(to, offset); err != nil && err != io.EOF {
 		return 0, err
 	}
 	for slot := range uint32(2) {
@@ -172,32 +294,11 @@ func (image *treeImage) Read(to []byte) (int, error) {
 		if number, held := rootPage(image.root); number == slot {
 			page = held
 		}
-		if at := int64(slot)*int64(pageBytes) - image.offset; at < int64(len(to)) && at+int64(len(page)) > 0 {
+		if at := int64(slot)*int64(pageBytes) - offset; at < int64(len(to)) && at+int64(len(page)) > 0 {
 			copy(to[max(at, 0):], page[max(-at, 0):])
 		}
 	}
-	image.offset += int64(len(to))
 	return len(to), nil
-}
-
-// An exactReader reads rest bytes of source and fails when source ends before them.
-type exactReader struct {
-	source io.Reader
-	rest   int64
-}
-
-func (reader *exactReader) Read(to []byte) (int, error) {
-	if reader.rest == 0 {
-		return 0, io.EOF
-	}
-	read, err := reader.source.Read(to[:min(int64(len(to)), reader.rest)])
-	if reader.rest -= int64(read); err == io.EOF {
-		err = nil
-		if reader.rest > 0 {
-			err = io.ErrUnexpectedEOF
-		}
-	}
-	return read, err
 }
 
 // A BackupWriter writes the files of a backup into a directory, which opens as a store only after Finish.
@@ -280,4 +381,24 @@ func (backup *BackupWriter) Abort() {
 	for _, name := range backup.written {
 		backup.files.Remove(name)
 	}
+}
+
+// An exactReader reads rest bytes of source and fails when source ends before them.
+type exactReader struct {
+	source io.Reader
+	rest   int64
+}
+
+func (reader *exactReader) Read(to []byte) (int, error) {
+	if reader.rest == 0 {
+		return 0, io.EOF
+	}
+	read, err := reader.source.Read(to[:min(int64(len(to)), reader.rest)])
+	if reader.rest -= int64(read); err == io.EOF {
+		err = nil
+		if reader.rest > 0 {
+			err = io.ErrUnexpectedEOF
+		}
+	}
+	return read, err
 }

@@ -517,3 +517,119 @@ func TestBackupWriterRefusesWhatABackupDoesNotHold(t *testing.T) {
 		t.Errorf("an aborted backup left %v", slices.Sorted(maps.Keys(files)))
 	}
 }
+
+// TestABackupSnapshotReadsItsBytesFromAnyOffset commits and checkpoints after a snapshot is taken, and requires
+// reads from any offset, across the files' ends too, to give the bytes of the first read in the files that the
+// root's checkpoint uses, and a shortened file to fail a read.
+func TestABackupSnapshotReadsItsBytesFromAnyOffset(t *testing.T) {
+	memory := newMemoryFileSystem(nil)
+	store, err := openOn(memory, "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, store, "large", bytes.Repeat([]byte("v"), 100_000))
+	if err := store.Checkpoint(); err != nil {
+		t.Fatal(err)
+	}
+	put(t, store, "small", []byte("v"))
+	snapshot, err := store.OpenBackup(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snapshot.Close()
+	first := make([]byte, snapshot.Size)
+	if _, err := snapshot.ReadAt(first, 0); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		put(t, store, "large", bytes.Repeat([]byte{byte(i)}, 100_000))
+		if err := store.Checkpoint(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for offset := int64(0); offset < snapshot.Size; offset += 4999 {
+		got := make([]byte, min(70_001, snapshot.Size-offset))
+		if _, err := snapshot.ReadAt(got, offset); err != nil || !bytes.Equal(got, first[offset:][:len(got)]) {
+			t.Fatalf("a read of %d bytes at %d differs from the first read, %v", len(got), offset, err)
+		}
+	}
+	if read, err := snapshot.ReadAt(make([]byte, 10), snapshot.Size-4); read != 4 || err != io.EOF {
+		t.Errorf("a read past the end returned %d, %v", read, err)
+	}
+	last := snapshot.Files[len(snapshot.Files)-1]
+	snapshot.Files[len(snapshot.Files)-1].Size += 1 << 20
+	if _, err := snapshot.ReadAt(make([]byte, last.Size+1<<20), snapshot.Size-last.Size); err != io.ErrUnexpectedEOF {
+		t.Errorf("a read of a file that ends early returned %v", err)
+	}
+}
+
+// TestAResumedBackupIsTheSameUntilACheckpoint requires an ID to open the same bytes while commits follow and after
+// a reopening, and to be refused after a checkpoint and when it states another end of the log.
+func TestAResumedBackupIsTheSameUntilACheckpoint(t *testing.T) {
+	memory := newMemoryFileSystem(nil)
+	store, err := openOn(memory, "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, store, "large", bytes.Repeat([]byte("v"), 100_000))
+	if err := store.Checkpoint(); err != nil {
+		t.Fatal(err)
+	}
+	put(t, store, "small", []byte("v"))
+	read := func(id []byte) (*BackupSnapshot, []byte) {
+		t.Helper()
+		snapshot, err := store.OpenBackup(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		content := make([]byte, snapshot.Size)
+		if _, err := snapshot.ReadAt(content, 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := snapshot.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return snapshot, content
+	}
+	first, content := read(nil)
+	same := func(when string) {
+		t.Helper()
+		again, got := read(first.ID)
+		if !slices.Equal(again.Files, first.Files) || !bytes.Equal(again.ID, first.ID) || !bytes.Equal(got, content) {
+			t.Fatalf("the backup differs %s", when)
+		}
+	}
+	refused := func(when string, id []byte) {
+		t.Helper()
+		if _, err := store.OpenBackup(id); err != ErrBackupChanged {
+			t.Errorf("%s: %v", when, err)
+		}
+	}
+	for i := range 3 {
+		put(t, store, fmt.Sprint("more", i), []byte("v"))
+		same("after a commit")
+	}
+	for name, at := range map[string]int{"a cut ID": -1, "another end": len(first.ID) - 5, "another checksum": len(first.ID) - 1, "another segment": len(first.ID) - 13, "another checkpoint": 11} {
+		id := bytes.Clone(first.ID)
+		if at < 0 {
+			id = id[:len(id)-1]
+		} else {
+			id[at]++
+		}
+		refused(name, id)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if store, err = openOn(memory, "d"); err != nil {
+		t.Fatal(err)
+	}
+	same("after a reopening")
+	if err := store.Checkpoint(); err != nil {
+		t.Fatal(err)
+	}
+	refused("after a checkpoint", first.ID)
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
