@@ -12,7 +12,7 @@ import (
 	"slices"
 )
 
-// The kinds of the files that a backup holds. The tree's file has the number 0, and each other file has the number
+// The types of the files that a backup holds. The tree's file has the number 0, and each other file has the number
 // that its name states.
 const (
 	TreeFile byte = iota + 1
@@ -58,7 +58,7 @@ func sendBackup(source fileSystem, data string, add func(kind byte, number uint6
 	return nil
 }
 
-// A BackupFile is one file of a backup.
+// A BackupFile is one file of a backup. Kind holds its type, under another word because type is a Go keyword.
 type BackupFile struct {
 	Kind   byte
 	Number uint64
@@ -68,8 +68,8 @@ type BackupFile struct {
 // ErrBackupChanged is the error of resuming a backup whose bytes a checkpoint may have changed.
 var ErrBackupChanged = errors.New("the store has checkpointed since the backup started, so the backup cannot resume")
 
-// A backupID states what fixes a backup's bytes: the checkpoint, and the end of the log that follows it.
-type backupID struct {
+// A backupState states what fixes a backup's bytes: the checkpoint, and the end of the log that follows it.
+type backupState struct {
 	Root     rootRecord
 	Segment  uint32
 	End      uint64
@@ -172,7 +172,7 @@ func openBackup(source fileSystem, data string, id []byte) (snapshot *BackupSnap
 		}
 		return opened, err
 	}
-	var stated backupID
+	var stated backupState
 	if len(id) > 0 {
 		if read, err := binary.Decode(id, binary.BigEndian, &stated); err != nil || read != len(id) || stated.Root != root {
 			return nil, ErrBackupChanged
@@ -206,7 +206,7 @@ func openBackup(source fileSystem, data string, id []byte) (snapshot *BackupSnap
 		following = following[:at+1]
 	}
 	// The bytes before a marker stay as they are.
-	last := backupID{Root: root, Checksum: root.Checksum}
+	last := backupState{Root: root, Checksum: root.Checksum}
 	for i, segment := range following {
 		// The last segment of a backup that resumes ends where it did.
 		var limit *int64
@@ -337,7 +337,7 @@ func (backup *BackupWriter) Add(kind byte, number uint64, content io.Reader) err
 	case kind == SegmentFile && number <= math.MaxUint32:
 		name = segmentPath(backup.directory, uint32(number))
 	default:
-		return fmt.Errorf("a backup holds no file of the kind %d with the number %d", kind, number)
+		return fmt.Errorf("a backup holds no file of the type %d with the number %d", kind, number)
 	}
 	created, err := backup.files.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
