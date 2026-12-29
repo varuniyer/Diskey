@@ -224,17 +224,3 @@ A request for a checkpoint gets state 0 and a part of the checkpoint's image fro
 The server holds a request for the log that would carry an empty data field for at most 5 seconds, and it answers at once when a commit or a new segment arrives.
 
 The reply is Malformed for a tail of another length than 0 or 12 bytes. A reply holds at most one chunk (see [Limits](limits.md)).
-
-## Synchronous Stream, Operation 21
-
-A replica that runs with `-replica-synchronous` sends this operation in place of operation 20 (see [Credentials](credentials.md)).
-
-| Field | Content |
-| --- | --- |
-| the fields of operation 20 | the segment, the offset, and the tail |
-| 16 bytes | the replica's identity, random bytes that its first start made |
-| 8 bytes | the sequence number of the replica's own stored log, which the replica has synced |
-
-The OK reply holds the fields of operation 20, and then 9 bytes that are 0.
-
-The reply is Malformed for a tail of another length than 0 or 12 bytes and for a body that holds fewer or more bytes than the fields.

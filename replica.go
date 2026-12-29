@@ -58,6 +58,33 @@ func checkDirectoryRole(data string, replicating bool) error {
 	return syncDirectory(data)
 }
 
+// writeSyncedFile writes content to a file that flag opens and returns once the content is synced.
+func writeSyncedFile(name string, flag int, content []byte) error {
+	created, err := os.OpenFile(name, flag|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = created.Write(content)
+	if err == nil {
+		err = created.Sync()
+	}
+	if closed := created.Close(); err == nil {
+		err = closed
+	}
+	return err
+}
+
+// syncDirectory syncs a directory, which makes the names in it durable.
+func syncDirectory(directory string) error {
+	opened, err := os.Open(directory)
+	if err != nil {
+		return err
+	}
+	err = opened.Sync()
+	opened.Close()
+	return err
+}
+
 // readPasswordFile returns the password that a file holds up to its first line end. The file must be
 // a regular file whose mode grants access to its owner alone.
 func readPasswordFile(name string) (string, error) {
@@ -80,7 +107,7 @@ func readPasswordFile(name string) (string, error) {
 }
 
 // A replica copies a primary's log into its store, over plain TCP only on loopback, and records the last reply's size.
-// A synchronous one records the reported state in its directory. With stopWhenCaughtUp it has no server, and its
+// With stopWhenCaughtUp it has no server, and its
 // connection ends once it holds the commits of the first reply.
 type replica struct {
 	server                       *server
@@ -90,11 +117,6 @@ type replica struct {
 	password                     string
 	encryption                   *tls.Config
 	primarySequence, primarySize atomic.Uint64
-	synchronous                  bool
-	identity                     []byte
-	directory                    string
-	reported                     synchronousState
-	recorded                     bool
 	answered                     bool
 	stopWhenCaughtUp             bool
 }
@@ -282,30 +304,17 @@ func (replica *replica) reloadCredentials() error {
 	return replica.server.reloadCredentials()
 }
 
-// An answer is a stream reply. A reply to operation 21 also holds the synchronous state that the primary reports.
 type answer struct {
-	state       byte
-	segment     uint32
-	size        uint64
-	sequence    uint64
-	data        []byte
-	synchronous synchronousState
+	state    byte
+	segment  uint32
+	size     uint64
+	sequence uint64
+	data     []byte
 }
 
 // ask sends a stream request and reads the answer, and it records the primary's sequence and size.
 func (replica *replica) ask(call func([]byte, uint32) ([]byte, error), segment uint32, offset uint64, tail []byte) (answer, error) {
-	body := streamRequest(segment, offset, tail)
-	var stored uint64
-	if replica.synchronous {
-		// The stored log stays as it was until a copy of a checkpoint finishes, so a copy's offsets claim nothing.
-		position, err := replica.store.LogPosition()
-		if err != nil {
-			return answer{}, fatalError{err}
-		}
-		stored = position.Sequence
-		body = synchronousStreamRequest(segment, offset, tail, replica.identity, stored)
-	}
-	reply, err := call(body, maxStreamReplyBytes)
+	reply, err := call(streamRequest(segment, offset, tail), maxStreamReplyBytes)
 	if err != nil {
 		return answer{}, err
 	}
@@ -315,30 +324,11 @@ func (replica *replica) ask(call func([]byte, uint32) ([]byte, error), segment u
 	parsed := fields{rest: reply[1:], whole: true}
 	received := answer{state: parsed.byte(), segment: parsed.uint32(), size: parsed.uint64(), sequence: parsed.uint64()}
 	received.data = parsed.bytes()
-	if replica.synchronous {
-		received.synchronous = synchronousState{state: parsed.byte(), required: parsed.uint32(), counted: parsed.uint32(), sequence: stored}
-	}
-	if !parsed.whole || len(parsed.rest) > 0 || received.state > store.LogDiverged || received.synchronous.state > store.UpToDate {
+	if !parsed.whole || len(parsed.rest) > 0 || received.state > store.LogDiverged {
 		return answer{}, errors.New("the primary sent a stream reply of another shape than the protocol's")
-	}
-	if replica.synchronous {
-		replica.record(received.synchronous)
 	}
 	replica.answered = true
 	replica.primarySequence.Store(received.sequence)
 	replica.primarySize.Store(received.size)
 	return received, nil
-}
-
-// record writes the state that the primary reported to the synchronous state file when it differs from the file's.
-// A failed write is logged, because the replica goes on without the file.
-func (replica *replica) record(state synchronousState) {
-	if replica.recorded && state.state == replica.reported.state && state.required == replica.reported.required && state.counted == replica.reported.counted {
-		return
-	}
-	if err := writeSynchronousState(replica.directory, state); err != nil {
-		log.Print("The replica failed to write ", synchronousStateFile, ": ", err)
-		return
-	}
-	replica.reported, replica.recorded = state, true
 }

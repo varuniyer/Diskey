@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// A replica's state in the primary's count, as an operation 21 reply reports it.
+// A replica's state in the primary's count.
 const (
 	NotCounted = iota
 	Behind

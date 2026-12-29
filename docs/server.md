@@ -20,7 +20,6 @@ diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash 
 | `-request-semaphore-bytes` and `-reply-semaphore-bytes` | The server bounds large requests and scan and multi-get replies with these semaphores, which hold 128 MiB each by default and at least 64 MiB and 8 MiB (see [Limits](limits.md#server)). |
 | `-checkpoint-bytes` | The bytes of changes in memory, or of the log's segment, at which a checkpoint is due, 128 MiB by default and at least 1 (see [Checkpoints](format.md#checkpoints)). |
 | `-log-retain-bytes` | The log before the checkpoint that stays for replicas to read, in bytes, 1 GiB by default. |
-| `-replica-synchronous` | The replica sends operation 21 in place of operation 20, which tells the primary the sequence number of the log that the replica has synced, so the primary counts the replica for the writes that wait for replicas (see [Replication](replication.md)). It needs `-replica-of`. |
 | `-replication-password-hash` and `-replication-networks` | The file that holds the replication credential's password hash, and the networks from which it logs in, as prefixes with commas between them. The default is `127.0.0.0/8,::1/128`. A server admits replicas only when it has the hash (see [Replication](replication.md)). |
 
 With `-certificate` and `-key`, every connection is TLS under Go's default settings for a server, which accept TLS 1.2 and TLS 1.3. The server reads the two files once, at its start.

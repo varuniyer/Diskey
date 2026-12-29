@@ -153,7 +153,6 @@ func main() {
 	replicaName := flag.String("replica-name", replicationName, "The replica logs in to the primary with this credential name.")
 	replicaPasswordFile := flag.String("replica-password-file", "", "This file holds the replica's password in its first line, and its mode grants access to its owner alone.")
 	replicaCertificateAuthorityFile := flag.String("replica-certificate-authority-file", "", "This file holds the certificates in PEM that the replica trusts for the primary, in place of the system's.")
-	replicaSynchronous := flag.Bool("replica-synchronous", false, "The replica tells the primary which sequence number it has synced, so the primary counts it for the writes that wait for replicas.")
 	compressMinimum := flag.Int("compress-minimum-bytes", 256, "The server compresses each value of at least this many bytes when it commits it.")
 	compressionLevel := flag.Int("compression-level", 5, "The server compresses values with deflate at this level, from 1 to 9.")
 	cacheBytes := flag.Int("cache-bytes", store.DefaultOptions.CacheBytes, "The server keeps at most about this many bytes of the tree's decoded nodes in memory.")
@@ -164,7 +163,7 @@ func main() {
 	flag.Parse()
 	replicating := *replicaOf != ""
 	if *data == "" || *adminHashFile == "" || (*certificateFile == "") != (*keyFile == "") || replicating != (*replicaPasswordFile != "") ||
-		!replicating && (*replicaCertificateAuthorityFile != "" || *replicaName != replicationName || *replicaSynchronous) || replicating && *replicationHashFile != "" ||
+		!replicating && (*replicaCertificateAuthorityFile != "" || *replicaName != replicationName) || replicating && *replicationHashFile != "" ||
 		*cacheBytes < 0 || *requestSemaphoreBytes < maxRequestBytes || *replySemaphoreBytes < maxReplyBytes || *checkpointBytes < 1 || *logRetainBytes < 0 {
 		flag.Usage()
 		os.Exit(2)
@@ -263,15 +262,6 @@ func main() {
 		replica, err := newReplica(server, opened, *replicaOf, *replicaName, password, *replicaCertificateAuthorityFile)
 		if err != nil {
 			log.Fatal(err)
-		}
-		if *replicaSynchronous {
-			replica.synchronous, replica.directory = true, *data
-			if replica.identity, err = loadIdentity(*data); err != nil {
-				log.Fatal(err)
-			}
-			if replica.reported, replica.recorded, err = readSynchronousState(*data); err != nil {
-				log.Fatal(err)
-			}
 		}
 		go func() { log.Fatal(replica.run(context.Background())) }()
 	}

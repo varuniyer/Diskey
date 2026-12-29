@@ -43,8 +43,6 @@ func encodeRequest(decodedRequest request) []byte {
 		return setCompressionDictionaryRequest(decodedRequest.number, decodedRequest.dictionary)
 	case operationStream:
 		return streamRequest(decodedRequest.segment, decodedRequest.offset, decodedRequest.value)
-	case operationStreamSynchronous:
-		return synchronousStreamRequest(decodedRequest.segment, decodedRequest.offset, decodedRequest.value, decodedRequest.identity, decodedRequest.storedSequence)
 	}
 	return []byte{decodedRequest.operation}
 }
@@ -85,8 +83,6 @@ var definedRequests = [][]byte{
 	{operationDeleteProjectKeys, 0, 0, 0, 1, 'n'},
 	streamRequest(0, 0, nil),
 	streamRequest(7, 1<<40, []byte("twelve bytes")),
-	synchronousStreamRequest(0, 0, nil, bytes.Repeat([]byte{1}, identityBytes), 0),
-	synchronousStreamRequest(7, 1<<40, []byte("twelve bytes"), bytes.Repeat([]byte{0xff}, identityBytes), 1<<63),
 }
 
 // These bodies each break one rule of the protocol.
@@ -99,12 +95,6 @@ var malformedRequests = map[string][]byte{
 	"the operation 23":                                         {23},
 	"a dictionary request without its bytes":                   setCompressionDictionaryRequest(1, []byte("d"))[:6],
 	"a dictionary request with a byte at its end":              append(setCompressionDictionaryRequest(1, []byte("d")), 0),
-	"a synchronous stream request without fields":              {operationStreamSynchronous},
-	"a synchronous stream request without its sequence":        synchronousStreamRequest(0, 0, nil, make([]byte, identityBytes), 0)[:25],
-	"a synchronous stream request with a short identity":       append(synchronousStreamRequest(0, 0, nil, make([]byte, identityBytes), 0)[:25], make([]byte, 7+8)...),
-	"a synchronous stream request with a tail of 11 bytes":     synchronousStreamRequest(0, 12, []byte("eleven byte"), make([]byte, identityBytes), 0),
-	"a synchronous stream request with a byte at its end":      append(synchronousStreamRequest(0, 0, nil, make([]byte, identityBytes), 0), 0),
-	"an operation 20 body with an identity and a sequence":     append([]byte{operationStream}, synchronousStreamRequest(0, 0, nil, make([]byte, identityBytes), 0)[1:]...),
 	"a stream request without fields":                          {operationStream},
 	"a stream request with a tail of 11 bytes":                 streamRequest(0, 12, []byte("eleven byte")),
 	"a stream request with a tail of 13 bytes":                 streamRequest(0, 12, []byte("thirteen byte")),

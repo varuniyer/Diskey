@@ -22,8 +22,6 @@ The replica runs on an empty directory that exists before it starts, and it read
 diskey -data-directory /var/lib/diskey-replica -admin-password-hash admin-password-hash -replica-of 192.0.2.1:7001 -replica-password-file replication-password -replica-certificate-authority-file certificate.pem -listen 192.0.2.2:7001
 ```
 
-With `-replica-synchronous` the replica sends operation 21 in place of operation 20, and it writes the state that the primary reports to `synchronous-state`.
-
 The replica connects over TLS and checks the primary's certificate against the host in `-replica-of`. A loopback address takes plain TCP unless `-replica-certificate-authority-file` is set. The project credentials of the replica are the primary's, which the replica loads from the stream.
 
 ## What the Stream Exposes
@@ -33,10 +31,6 @@ The stream holds the last checkpoint and the log after it, so a holder of the re
 ## The Role File
 
 A replica's first start writes the file `role` into its data directory, and the file holds the text `follower`. A server started without `-replica-of` refuses a directory that holds the file, and a server started with `-replica-of` refuses a directory that holds files and no role file. A primary's directory therefore stays a primary's.
-
-## The Replica's Identity and State
-
-A replica that counts for the primary's writes (see [Protocol](protocol.md), operation 21) holds two more files in its data directory. `follower-identity` holds 32 hexadecimal digits and a line end, the 16 random bytes that the replica's first start made, and the primary counts replicas by that identity. `synchronous-state` holds four decimal numbers on one line: the state that the primary last reported, the number of replicas that its writes wait for, the number of replicas that it counts, and the sequence number of the replica's log at that reply. The replica replaces each file by writing a temporary file, syncing it, renaming it, and syncing the directory. Both files sit outside the log, so the log format stays as [File Formats and Recovery](format.md) states it, and the store ignores them.
 
 ## Segments and Checkpoints
 

@@ -6,7 +6,7 @@ import "encoding/binary"
 const protocolVersion = 1
 
 // These are a request's operations. The administrative ones are 16 to 19 and 22, and the
-// replication credential's are 20 and 21.
+// replication credential's is 20.
 const (
 	operationGet                      = 1
 	operationMultiGet                 = 2
@@ -28,7 +28,6 @@ const (
 	operationListCredentials          = 18
 	operationDeleteProjectKeys        = 19
 	operationStream                   = 20
-	operationStreamSynchronous        = 21
 	operationSetCompressionDictionary = 22
 )
 
@@ -73,11 +72,6 @@ const (
 	effectDelete = 1
 	effectAdd    = 2
 )
-
-// isStream reports whether an operation asks for the log, as a replica does.
-func isStream(operation byte) bool {
-	return operation == operationStream || operation == operationStreamSynchronous
-}
 
 // isRead reports whether an operation changes nothing in the store, as a read or a held snapshot does.
 func isRead(operation byte) bool {
@@ -133,44 +127,31 @@ type effect struct {
 // A request holds the fields of one request frame. Each operation uses the fields that the
 // protocol gives it, and key holds a scan's or a count's prefix, a range's start, and a credential's name.
 type request struct {
-	operation      byte
-	key            []byte
-	end            []byte
-	value          []byte
-	flags          byte
-	version        uint64
-	keys           [][]byte
-	after          []byte
-	limit          uint32
-	grouping       byte
-	parameter      uint32
-	number         uint32
-	dictionary     []byte
-	conditions     []condition
-	effects        []effect
-	milliseconds   uint64
-	segment        uint32
-	offset         uint64
-	identity       []byte
-	storedSequence uint64
+	operation    byte
+	key          []byte
+	end          []byte
+	value        []byte
+	flags        byte
+	version      uint64
+	keys         [][]byte
+	after        []byte
+	limit        uint32
+	grouping     byte
+	parameter    uint32
+	number       uint32
+	dictionary   []byte
+	conditions   []condition
+	effects      []effect
+	milliseconds uint64
+	segment      uint32
+	offset       uint64
 }
-
-// identityBytes is the length of the random bytes that a replica's first start makes.
-const identityBytes = 16
 
 // streamRequest returns the body of a stream request: the replica's segment, its offset, and the last 12
 // bytes of its log, which are empty at offset 0.
 func streamRequest(segment uint32, offset uint64, tail []byte) []byte {
 	body := binary.BigEndian.AppendUint32([]byte{operationStream}, segment)
 	return appendBytes(binary.BigEndian.AppendUint64(body, offset), tail)
-}
-
-// synchronousStreamRequest returns the body of a stream request that also reports the replica's identity and
-// the sequence number of its stored log.
-func synchronousStreamRequest(segment uint32, offset uint64, tail, identity []byte, storedSequence uint64) []byte {
-	body := streamRequest(segment, offset, tail)
-	body[0] = operationStreamSynchronous
-	return binary.BigEndian.AppendUint64(append(body, identity...), storedSequence)
 }
 
 // fields reads a frame's body from its start. whole turns false at the first field that the
@@ -291,10 +272,6 @@ func decodeRequest(body []byte) (incomingRequest request, defined bool) {
 		defined = true
 	case operationStream:
 		incomingRequest.segment, incomingRequest.offset, incomingRequest.value = frameFields.uint32(), frameFields.uint64(), frameFields.bytes()
-		defined = len(incomingRequest.value) == 0 || len(incomingRequest.value) == 12
-	case operationStreamSynchronous:
-		incomingRequest.segment, incomingRequest.offset, incomingRequest.value = frameFields.uint32(), frameFields.uint64(), frameFields.bytes()
-		incomingRequest.identity, incomingRequest.storedSequence = frameFields.take(identityBytes), frameFields.uint64()
 		defined = len(incomingRequest.value) == 0 || len(incomingRequest.value) == 12
 	}
 	return incomingRequest, defined && frameFields.whole && len(frameFields.rest) == 0

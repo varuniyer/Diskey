@@ -74,7 +74,6 @@ type server struct {
 	requestSemaphore byteSemaphore
 	replySemaphore   byteSemaphore
 	acknowledgments  atomic.Pointer[store.Acknowledgments]
-	connectionIDs    atomic.Uint64
 	snapshots        chan struct{}
 	metrics          metrics
 }
@@ -307,9 +306,13 @@ func (server *server) serveConnection(socket net.Conn) {
 	if writer.Flush() != nil || from == nil {
 		return
 	}
-	// connectedReplica is the replica that this connection reports for, which the acknowledgments forget when the connection ends.
-	connectedReplica := replicaConnection{connection: server.connectionIDs.Add(1)}
-	defer connectedReplica.leave(server)
+	// retention keeps what a replica's connection reads of the store.
+	var retention *store.Retention
+	defer func() {
+		if retention != nil {
+			retention.Release()
+		}
+	}()
 	// snapshot is the one that the connection holds, which its reads answer from.
 	var snapshot connectionSnapshot
 	defer snapshot.release()
@@ -333,11 +336,14 @@ func (server *server) serveConnection(socket net.Conn) {
 		}
 		incomingRequest := &next.request
 		server.metrics.count(incomingRequest.operation)
-		administrative := incomingRequest.operation >= operationSetCredential && !isStream(incomingRequest.operation)
+		administrative := incomingRequest.operation >= operationSetCredential && incomingRequest.operation != operationStream
 		switch {
-		case isStream(incomingRequest.operation) && from == server.credentials.replication:
-			send(server.stream(incomingRequest, &connectedReplica))
-		case isStream(incomingRequest.operation) || from == server.credentials.replication || administrative != (from == server.credentials.admin):
+		case incomingRequest.operation == operationStream && from == server.credentials.replication:
+			if retention == nil {
+				retention = server.store.Retain()
+			}
+			send(server.stream(incomingRequest, retention))
+		case incomingRequest.operation == operationStream || from == server.credentials.replication || administrative != (from == server.credentials.admin):
 			send([]byte{statusForbidden})
 		case server.replica && !isRead(incomingRequest.operation):
 			send([]byte{statusReplica})

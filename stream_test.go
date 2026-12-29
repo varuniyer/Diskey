@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"crypto/tls"
 	"fmt"
 	"net/netip"
@@ -103,24 +102,4 @@ func TestStreamWaitsForANewCommit(t *testing.T) {
 	if state, _, _, _, empty := streamed(t, replicaClient, 0, grown, tail); state != store.LogData || len(empty) != 0 || time.Since(start) < 2900*time.Millisecond {
 		t.Fatalf("the idle request answered state %d with %d bytes after %v", state, len(empty), time.Since(start))
 	}
-}
-
-// TestASynchronousStreamRequestGetsTheStreamReplyAndThreeFields requires that operation 21 answers with the fields of
-// operation 20 and then the replica's state, the count that writes wait for, and the count of replicas.
-func TestASynchronousStreamRequestGetsTheStreamReplyAndThreeFields(t *testing.T) {
-	_, address := startPrimary(t, nil, keepLimits)
-	client := newProject(t, address, nil, "one")
-	client.must(t, statusOK, putRequest("k", "v"))
-	replicaClient := login(t, address, nil, replicationName, replicationPassword)
-	plain := replicaClient.must(t, statusOK, streamRequest(0, 0, nil))
-	synchronous := replicaClient.must(t, statusOK, synchronousStreamRequest(0, 0, nil, bytes.Repeat([]byte{7}, identityBytes), 0))
-	plainData := plain.rest
-	if !bytes.HasPrefix(synchronous.rest, plainData) || len(synchronous.rest) != len(plainData)+9 {
-		t.Fatalf("operation 20 returned %d bytes and operation 21 returned %d, which do not extend it by 9", len(plainData), len(synchronous.rest))
-	}
-	if !bytes.Equal(synchronous.rest[len(plainData):], make([]byte, 9)) {
-		t.Fatalf("a primary without synchronous replicas answered the fields %v", synchronous.rest[len(plainData):])
-	}
-	client.must(t, statusForbidden, synchronousStreamRequest(0, 0, nil, make([]byte, identityBytes), 0))
-	login(t, address, nil, adminName, adminPassword).must(t, statusForbidden, synchronousStreamRequest(0, 0, nil, make([]byte, identityBytes), 0))
 }
