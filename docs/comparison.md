@@ -93,7 +93,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Read of several keys | ✅ | [Protocol](protocol.md), Multi-Get, Operation 2, one answer for each key |
 | Unchanged value left out | ✅ | [Protocol](protocol.md), Get, Operation 1, the version whose value the client holds |
 | Snapshot reads | ✅ | [Protocol](protocol.md), [Hold Snapshot](protocol.md#hold-snapshot-operation-14), Operation 14, until the age limit of [Limits](limits.md) |
-| Watch | ❌ | [Protocol](protocol.md), whose operations send changes only when asked, as the log stream of a network backup does |
+| Watch | ❌ | [Protocol](protocol.md), whose replies each answer a request |
 | Range scan | ✅ | [Protocol](protocol.md), Range Scan, Operation 9, the start and end keys |
 | Scan without values | ✅ | [Protocol](protocol.md), Scan, flag 1 |
 | Scan limit | ✅ | [Protocol](protocol.md), Scan, the limit field |

@@ -20,7 +20,7 @@ diskey hash > admin-password-hash
 
 ## The Backup Credential
 
-The credential named `backup` may send the stream and backup requests alone, operations 20 and 21 (see [Network Backup](backup.md#network-backup)). Its password hash comes from the file that `-backup-password-hash` names, and the server admits it only from the networks that `-backup-networks` lists. The name fails from another address as the administrative name does.
+The credential named `backup` may send the backup request alone, operation 20 (see [Network Backup](backup.md#network-backup)). Its password hash comes from the file that `-backup-password-hash` names, and the server admits it only from the networks that `-backup-networks` lists. The name fails from another address as the administrative name does.
 
 ## Changes While the Server Runs
 

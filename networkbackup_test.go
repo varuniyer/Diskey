@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +20,31 @@ import (
 
 	"github.com/varuniyer/diskey/store"
 )
+
+const backupPassword = "the backup password"
+
+// startBackupServer serves a new store, over TLS when encryption is set, that admits network backups.
+func startBackupServer(t *testing.T, encryption *tls.Config, adjust func(*limits)) (runningServer *server, address string) {
+	t.Helper()
+	runningServer, address = startServer(t, encryption, adjust)
+	admitBackups(t, runningServer)
+	return runningServer, address
+}
+
+func admitBackups(t *testing.T, runningServer *server) {
+	t.Helper()
+	hash, err := hashPassword(backupPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check, err := readPasswordHash(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runningServer.admitBackup(check, []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // backupReplies sends a backup request and returns the replies through the one that ends the backup.
 func backupReplies(t *testing.T, client *testClient) (replies [][]byte) {

@@ -254,50 +254,34 @@ func TestTheServerEndsAConnectionAtAMalformedFrame(t *testing.T) {
 	}
 }
 
-func TestStreamChunksAreWholeRecordsUnderTheLimit(t *testing.T) {
-	_, address := startBackupServer(t, nil, func(serverLimits *limits) { serverLimits.streamChunkBytes = 200 })
+func TestABackupsDataRepliesStayUnderTheLimit(t *testing.T) {
+	_, address := startBackupServer(t, nil, func(serverLimits *limits) { serverLimits.backupChunkBytes = 200 })
 	client := newProject(t, address, nil, "one")
 	client.must(t, statusOK, putRequest("small", "v"))
 	client.must(t, statusOK, putRequest("large", strings.Repeat("x", 5000)))
-	backupClient := login(t, address, nil, backupName, backupPassword)
-	var collected []byte
-	for {
-		var tail []byte
-		if len(collected) > 0 {
-			tail = collected[len(collected)-headerBytes:]
+	data := 0
+	for _, reply := range backupReplies(t, login(t, address, nil, backupName, backupPassword)) {
+		if len(reply) > 202 {
+			t.Fatalf("a reply holds %d bytes over the limit of 200 and its 2 of status and part", len(reply))
 		}
-		_, _, _, _, data := streamed(t, backupClient, 0, uint64(len(collected)), tail)
-		if len(data) == 0 {
-			break
+		if reply[1] == partData {
+			data += len(reply) - 2
 		}
-		if len(data) > 200 && len(data) < 5000 {
-			t.Fatalf("a chunk of %d bytes exceeds the limit of 200 and is not one record of the large put", len(data))
-		}
-		collected = append(collected, data...)
 	}
-	if want := bytes.Count(collected, []byte("xxxxxxxx")); want < 600 {
-		t.Fatalf("the chunks add up to %d bytes, which lack the large value", len(collected))
+	if data < 2*16<<10 {
+		t.Fatalf("the data replies add up to %d bytes, fewer than the tree's two root slots", data)
 	}
 }
 
-func TestTheStreamTakesFourReadsAtOnce(t *testing.T) {
+func TestTheServerSendsFourBackupsAtOnce(t *testing.T) {
 	runningServer, address := startBackupServer(t, nil, keepLimits)
 	newProject(t, address, nil, "one")
-	for range concurrentStreamReads {
-		runningServer.streamReads <- struct{}{}
+	for range concurrentBackups {
+		runningServer.backups <- struct{}{}
 	}
 	backupClient := login(t, address, nil, backupName, backupPassword)
-	if err := backupClient.send(streamRequest(0, 0, nil)); err != nil {
-		t.Fatal(err)
-	}
-	backupClient.socket.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
-	if reply, err := backupClient.receive(); err == nil {
-		t.Fatalf("a stream request answered %q while the four slots were held", reply)
-	}
-	backupClient.reader.Reset(backupClient.socket)
-	<-runningServer.streamReads
-	backupClient.socket.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if reply, err := backupClient.receive(); err != nil || reply[0] != statusOK {
-		t.Fatalf("after a slot was free the request answered %q, %v", reply, err)
-	}
+	backupClient.must(t, statusInvalid, []byte{operationBackup})
+	// The connection stays open after the refusal.
+	<-runningServer.backups
+	backupReplies(t, backupClient)
 }

@@ -307,23 +307,23 @@ func TestAProjectRangeDeleteStaysInsideItsPrefix(t *testing.T) {
 	admin.must(t, statusForbidden, rangeDeleteRequest("", "", everything))
 }
 
-// TestTheBackupCredentialSendsTheStreamAlone requires the backup credential to log in, to send the
-// stream request, and to get Forbidden for every other request, and the other credentials to get Forbidden for the stream.
-func TestTheBackupCredentialSendsTheStreamAlone(t *testing.T) {
+// TestTheBackupCredentialSendsTheBackupAlone requires the backup credential to log in, to send the
+// backup request, and to get Forbidden for every other request, and the other credentials to get Forbidden for a backup.
+func TestTheBackupCredentialSendsTheBackupAlone(t *testing.T) {
 	_, address := startBackupServer(t, nil, keepLimits)
 	project := newProject(t, address, nil, "one")
 	project.must(t, statusOK, putRequest("k", "v"))
 	backup := login(t, address, nil, backupName, backupPassword)
-	backup.must(t, statusOK, streamRequest(0, 0, nil))
+	backupReplies(t, backup)
 	for _, body := range definedRequests {
-		if body[0] != operationStream {
+		if body[0] != operationBackup {
 			backup.must(t, statusForbidden, body)
 		}
 	}
 	// The connection stays open after each refusal.
-	backup.must(t, statusOK, streamRequest(0, 0, nil))
-	project.must(t, statusForbidden, streamRequest(0, 0, nil))
-	login(t, address, nil, adminName, adminPassword).must(t, statusForbidden, streamRequest(0, 0, nil))
+	backupReplies(t, backup)
+	project.must(t, statusForbidden, []byte{operationBackup})
+	login(t, address, nil, adminName, adminPassword).must(t, statusForbidden, []byte{operationBackup})
 	// The credential's password and name are its own.
 	for _, wrong := range [][]byte{helloFrame(backupName, adminPassword), helloFrame(backupName, ""), helloFrame(adminName, backupPassword),
 		helloFrame("one", backupPassword), helloFrame(backupName, "one password")} {

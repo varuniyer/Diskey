@@ -41,8 +41,6 @@ func encodeRequest(decodedRequest request) []byte {
 		return setCredentialRequest(string(decodedRequest.key), string(decodedRequest.value))
 	case operationSetCompressionDictionary:
 		return setCompressionDictionaryRequest(decodedRequest.number, decodedRequest.dictionary)
-	case operationStream:
-		return streamRequest(decodedRequest.segment, decodedRequest.offset, decodedRequest.value)
 	}
 	return []byte{decodedRequest.operation}
 }
@@ -81,8 +79,7 @@ var definedRequests = [][]byte{
 	{operationDeleteCredential, 0, 0, 0, 1, 'n'},
 	{operationListCredentials},
 	{operationDeleteProjectKeys, 0, 0, 0, 1, 'n'},
-	streamRequest(0, 0, nil),
-	streamRequest(7, 1<<40, []byte("twelve bytes")),
+	{operationBackup},
 }
 
 // These bodies each break one rule of the protocol.
@@ -95,11 +92,7 @@ var malformedRequests = map[string][]byte{
 	"the operation 23":                                         {23},
 	"a dictionary request without its bytes":                   setCompressionDictionaryRequest(1, []byte("d"))[:6],
 	"a dictionary request with a byte at its end":              append(setCompressionDictionaryRequest(1, []byte("d")), 0),
-	"a stream request without fields":                          {operationStream},
-	"a stream request with a tail of 11 bytes":                 streamRequest(0, 12, []byte("eleven byte")),
-	"a stream request with a tail of 13 bytes":                 streamRequest(0, 12, []byte("thirteen byte")),
-	"a stream request with a byte at its end":                  append(streamRequest(0, 0, nil), 0),
-	"a stream request without its tail":                        streamRequest(0, 0, nil)[:13],
+	"a backup request with a byte at its end":                  {operationBackup, 0},
 	"a get with a byte after its version":                      append(getRequest("k"), 0),
 	"a get without its version":                                getRequest("k")[:6],
 	"a get with the flag 2":                                    {operationGet, 0, 0, 0, 1, 'k', 2, 0, 0, 0, 0, 0, 0, 0, 0},

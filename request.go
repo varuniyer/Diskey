@@ -6,7 +6,7 @@ import "encoding/binary"
 const protocolVersion = 1
 
 // These are a request's operations. The administrative ones are 16 to 19 and 22, and the
-// backup credential's are 20 and 21.
+// backup credential's is 20.
 const (
 	operationGet                      = 1
 	operationMultiGet                 = 2
@@ -27,8 +27,7 @@ const (
 	operationDeleteCredential         = 17
 	operationListCredentials          = 18
 	operationDeleteProjectKeys        = 19
-	operationStream                   = 20
-	operationBackup                   = 21
+	operationBackup                   = 20
 	operationSetCompressionDictionary = 22
 )
 
@@ -141,15 +140,6 @@ type request struct {
 	conditions   []condition
 	effects      []effect
 	milliseconds uint64
-	segment      uint32
-	offset       uint64
-}
-
-// streamRequest returns the body of a stream request: the replica's segment, its offset, and the last 12
-// bytes of its log, which are empty at offset 0.
-func streamRequest(segment uint32, offset uint64, tail []byte) []byte {
-	body := binary.BigEndian.AppendUint32([]byte{operationStream}, segment)
-	return appendBytes(binary.BigEndian.AppendUint64(body, offset), tail)
 }
 
 // fields reads a frame's body from its start. whole turns false at the first field that the
@@ -268,9 +258,6 @@ func decodeRequest(body []byte) (incomingRequest request, defined bool) {
 		defined = true
 	case operationListCredentials, operationSequence, operationHoldSnapshot, operationReleaseSnapshot, operationBackup:
 		defined = true
-	case operationStream:
-		incomingRequest.segment, incomingRequest.offset, incomingRequest.value = frameFields.uint32(), frameFields.uint64(), frameFields.bytes()
-		defined = len(incomingRequest.value) == 0 || len(incomingRequest.value) == 12
 	}
 	return incomingRequest, defined && frameFields.whole && len(frameFields.rest) == 0
 }

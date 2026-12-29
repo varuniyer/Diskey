@@ -20,7 +20,7 @@ var operationNames = [...]string{
 	operationHoldSnapshot: "hold_snapshot", operationReleaseSnapshot: "release_snapshot",
 	operationSetCredential: "set_credential", operationDeleteCredential: "delete_credential",
 	operationListCredentials: "list_credentials", operationDeleteProjectKeys: "delete_project_keys",
-	operationStream: "stream", operationBackup: "backup",
+	operationBackup:                   "backup",
 	operationSetCompressionDictionary: "set_compression_dictionary",
 }
 
