@@ -255,3 +255,8 @@ func TestCheckpointCopy(t *testing.T) {
 		t.Fatalf("the refused copy left %d keys", len(got))
 	}
 }
+
+// logOf returns the bytes of a store's segment on a memory disk.
+func logOf(memory *memoryFileSystem, store *Store) []byte {
+	return memory.volatile()[fmt.Sprintf("%08d.log", store.segment)]
+}
