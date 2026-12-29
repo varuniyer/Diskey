@@ -124,7 +124,6 @@ func writer(directory, backups string) {
 
 // replicateWriter pulls the writer's store into a replica in a directory that a power cut reaches, and prints the
 // sequence number of the replica after each pull that changed it, which is a commit that the replica synced.
-//
 func replicateWriter(writer *Store, directory string) {
 	var files fileSystem = disk{}
 	if os.Getenv("DISKEY_REPLICA_SYNC_DOES_NOTHING") != "" {

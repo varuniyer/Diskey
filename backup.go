@@ -2,13 +2,11 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 
 	"github.com/varuniyer/diskey/store"
@@ -18,24 +16,24 @@ func backupCommand(arguments []string) {
 	flags := flag.NewFlagSet("backup", flag.ExitOnError)
 	data := flags.String("data-directory", "", "The server keeps the store in this directory.")
 	to := flags.String("to", "", "The backup goes into this existing empty directory.")
-	replicaOf := flags.String("replica-of", "", "The backup comes over the network from the server at this host and port, in place of -data-directory, and -to stays a backup.")
-	replicaPasswordFile := flags.String("replica-password-file", "", "With -replica-of, this file holds the backup credential's password in its first line, and its mode grants access to its owner alone.")
-	replicaCertificateAuthorityFile := flags.String("replica-certificate-authority-file", "", "With -replica-of, this file holds the certificates in PEM that the command trusts for the server, in place of the system's.")
+	from := flags.String("from", "", "The backup comes over the network from the server at this host and port, in place of -data-directory.")
+	passwordFile := flags.String("password-file", "", "With -from, this file holds the backup credential's password in its first line, and its mode grants access to its owner alone.")
+	certificateAuthorityFile := flags.String("certificate-authority-file", "", "With -from, this file holds the certificates in PEM that the command trusts for the server, in place of the system's.")
 	flags.Parse(arguments)
-	if (*replicaOf != "") == (*data != "") || *to == "" || (*replicaOf != "") != (*replicaPasswordFile != "") || *replicaOf == "" && *replicaCertificateAuthorityFile != "" || flags.NArg() > 0 {
+	if (*from != "") == (*data != "") || *to == "" || (*from != "") != (*passwordFile != "") || *from == "" && *certificateAuthorityFile != "" || flags.NArg() > 0 {
 		flags.Usage()
 		os.Exit(2)
 	}
 	var summary store.Summary
 	var err error
-	if *replicaOf != "" {
+	if *from != "" {
 		var password string
-		if password, err = readPasswordFile(*replicaPasswordFile); err != nil {
+		if password, err = readPasswordFile(*passwordFile); err != nil {
 			log.Fatal(err)
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		summary, err = backupFrom(ctx, *replicaOf, password, *replicaCertificateAuthorityFile, *to)
+		summary, err = backupFrom(ctx, *from, password, *certificateAuthorityFile, *to)
 	} else {
 		summary, err = store.Backup(*data, *to)
 	}
@@ -43,33 +41,6 @@ func backupCommand(arguments []string) {
 		log.Fatal(err)
 	}
 	fmt.Println(summary)
-}
-
-// backupFrom backs up the store of the server at address into the empty directory to. It first copies the store
-// into a new directory beside to and then backs that copy up, so an interrupted backup
-// leaves to without data.btree.
-func backupFrom(ctx context.Context, address, password, replicaCertificateAuthorityFile, to string) (summary store.Summary, err error) {
-	copied, err := os.MkdirTemp(filepath.Dir(filepath.Clean(to)), filepath.Base(to)+".partial-*")
-	if err != nil {
-		return summary, err
-	}
-	defer func() { err = errors.Join(err, os.RemoveAll(copied)) }()
-	opened, err := store.Open(copied)
-	if err != nil {
-		return summary, err
-	}
-	replica, err := newReplica(opened, address, backupName, password, replicaCertificateAuthorityFile)
-	if err == nil {
-		err = replica.connect(ctx)
-	}
-	// connect returns nil for an ended context too, with a copy that may lack commits.
-	if err == nil {
-		err = ctx.Err()
-	}
-	if err = errors.Join(err, opened.Close()); err != nil {
-		return summary, err
-	}
-	return store.Backup(copied, to)
 }
 
 func verifyCommand(arguments []string) {

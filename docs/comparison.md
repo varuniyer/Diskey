@@ -116,7 +116,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Put with a time to live | ✅ | [Protocol](protocol.md), Lease, Operation 8, the duration |
 | Expiry instant in the reply | ✅ | [Protocol](protocol.md), Lease, Operation 8, the OK reply |
 | A copy that follows writes | ❌ | [Protocol](protocol.md), in which a server sends its store to a network backup alone, when the backup asks |
-| Backup over the network | ✅ | [Backup](backup.md#network-backup), `diskey backup -replica-of` |
+| Backup over the network | ✅ | [Backup](backup.md#network-backup), `diskey backup -from` |
 | A write waits for the copy | ❌ | [Protocol](protocol.md), whose writes are answered once the server's own disk holds them |
 | Automatic failover | ❌ | [Server](server.md), whose store one server serves |
 | Sharding | ❌ | [Server](server.md), whose one data directory holds the whole store |

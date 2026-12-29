@@ -29,13 +29,20 @@ The bytes and the SHA-256 cover the tree followed by the value files, in the ord
 
 ## Network Backup
 
+A network backup backs up a running server from another machine. The server admits it through the backup credential, whose hash `diskey hash` prints (see [Credentials](credentials.md) and [Server](server.md)):
+
 ```
-diskey backup -replica-of diskey.example.net:7001 -replica-password-file backup-password -to /srv/backups/2026-12-28
+diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash -backup-password-hash backup-password-hash -backup-networks 192.0.2.0/24 -certificate certificate.pem -key key.pem -listen 192.0.2.1:7001
+diskey backup -from 192.0.2.1:7001 -password-file backup-password -certificate-authority-file certificate.pem -to /srv/backups/2026-12-28
 ```
 
-`backup -replica-of` backs up a running server from another machine, and the directory of `-to` stays a backup. It logs in with the backup credential, whose password `-replica-password-file` holds, so the server needs `-backup-password-hash` and must admit the command's address in `-backup-networks` (see [Server](server.md)). It connects over TLS, or over plain TCP to a loopback address, and `-replica-certificate-authority-file` names the certificates that it trusts. The stream holds every project's keys, values, and password hashes.
+`backup -from` logs in with the password that the file of `-password-file` holds. The file keeps the password out of the command line and the environment. The command's address must lie in the server's `-backup-networks`. It connects over TLS and checks the server's certificate against the host in `-from`, trusting the certificates in `-certificate-authority-file` when it is set. A loopback address takes plain TCP unless that file is set.
 
-Such a backup holds the commits that [What a Backup Is](#what-a-backup-is) states, counted from the command's first request for the log. The command first copies the store into a new directory beside `-to`, then backs that copy up into `-to` and removes the copy, so the disk of `-to` needs room for two copies. It reads the whole store on each run. An interrupted backup fails to verify (see [Go Functions](#go-functions)), and a killed command can also leave the copy, whose name starts with the name of `-to` and `.partial-`.
+The command first copies the store into a new directory beside `-to`, then backs that copy up into `-to` and removes the copy, so the disk of `-to` needs room for two copies. It reads the server's last checkpoint and the log after it, through operation 20 (see [Protocol](protocol.md)). It verifies every record's length and chained checksum before it writes (see [File Formats and Recovery](format.md)). [File Formats and Recovery](format.md) states which log the server keeps for the connection. The command reads the whole store on each run.
+
+Such a backup holds the commits that [What a Backup Is](#what-a-backup-is) states, counted from the command's first request for the log. A killed command can also leave the copy, whose name starts with the name of `-to` and `.partial-`.
+
+The stream carries what [What a Backup Contains](#what-a-backup-contains) states, to any holder of the backup password.
 
 ## Restore
 

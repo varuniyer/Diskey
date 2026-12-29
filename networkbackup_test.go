@@ -7,13 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/varuniyer/diskey/store"
 )
 
-func backupOfPrimary(t *testing.T, address string) (to string) {
+func backupOfServer(t *testing.T, address string) (to string) {
 	t.Helper()
 	to = filepath.Join(t.TempDir(), "backup")
 	if err := os.Mkdir(to, 0o700); err != nil {
@@ -83,7 +84,7 @@ func TestANetworkBackupHoldsTheServersKeys(t *testing.T) {
 			read, err := opened.ReadLog(0, 0, nil, 1<<20)
 			expectEqual(t, err, nil)
 			expectEqual(t, read.State == store.LogTrimmed, trimmed)
-			expectValues(t, backupOfPrimary(t, address), values)
+			expectValues(t, backupOfServer(t, address), values)
 		})
 	}
 }
@@ -106,7 +107,7 @@ func TestANetworkBackupEndsWhileWritesGoOn(t *testing.T) {
 		}
 	}()
 	defer func() { close(stop); <-stopped }()
-	expectValues(t, backupOfPrimary(t, address), map[string][]byte{"before": []byte("the backup")})
+	expectValues(t, backupOfServer(t, address), map[string][]byte{"before": []byte("the backup")})
 }
 
 func TestAFailedNetworkBackupLeavesNoFiles(t *testing.T) {
@@ -123,5 +124,78 @@ func TestAFailedNetworkBackupLeavesNoFiles(t *testing.T) {
 		held, err := os.ReadDir(name)
 		expectEqual(t, err, nil)
 		expectEqual(t, len(held), entries)
+	}
+}
+
+func TestANetworkBackupLogsInOverTLSToTheCertificateItTrusts(t *testing.T) {
+	directory := t.TempDir()
+	serverTLS, clientTLS := newCertificate(t, directory)
+	_, address := startBackupServer(t, serverTLS, keepLimits)
+	newProject(t, address, clientTLS, "one").must(t, statusOK, putRequest("k", "v"))
+	// A backup that trusts another certificate fails its login.
+	otherDirectory := t.TempDir()
+	newCertificate(t, otherDirectory)
+	for certificateDirectory, trusted := range map[string]bool{directory: true, otherDirectory: false} {
+		to := t.TempDir()
+		_, err := backupFrom(context.Background(), address, backupPassword, filepath.Join(certificateDirectory, "certificate.pem"), filepath.Join(to, "."))
+		if (err == nil) != trusted {
+			t.Errorf("trusting the server's certificate %v: %v", trusted, err)
+		}
+	}
+}
+
+func TestThePasswordFileOfABackup(t *testing.T) {
+	directory := t.TempDir()
+	writeFile := func(name string, mode os.FileMode, content string) string {
+		path := filepath.Join(directory, name)
+		if err := os.WriteFile(path, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+		os.Chmod(path, mode)
+		return path
+	}
+	for name, ok := range map[string]struct {
+		path string
+		want string
+		fail bool
+	}{
+		"a line":                 {writeFile("one", 0o600, "secret\n"), "secret", false},
+		"a line with a line end": {writeFile("two", 0o400, "secret\r\nmore"), "secret", false},
+		"no line end":            {writeFile("three", 0o600, "secret"), "secret", false},
+		"group access":           {writeFile("four", 0o640, "secret\n"), "", true},
+		"access for others":      {writeFile("five", 0o604, "secret\n"), "", true},
+		"an empty file":          {writeFile("six", 0o600, ""), "", true},
+		"an empty first line":    {writeFile("seven", 0o600, "\nsecret\n"), "", true},
+		"a directory":            {directory, "", true},
+		"a missing file":         {filepath.Join(directory, "missing"), "", true},
+	} {
+		got, err := readPasswordFile(ok.path)
+		if (err != nil) != ok.fail || got != ok.want {
+			t.Errorf("%s: the password is %q, %v", name, got, err)
+		}
+	}
+}
+
+func TestANetworkBackupUsesTLSBeyondTheLoopback(t *testing.T) {
+	for address, wantTLS := range map[string]bool{"127.0.0.1:7001": false, "[::1]:7001": false, "192.0.2.1:7001": true, "server.example:7001": true} {
+		encryption, err := encryptionFor(address, "")
+		if err != nil || (encryption != nil) != wantTLS {
+			t.Errorf("%s: TLS is %v, %v", address, encryption != nil, err)
+		} else if wantTLS && encryption.ServerName != strings.Split(strings.Trim(address, "[]"), ":")[0] {
+			t.Errorf("%s: the server name is %q", address, encryption.ServerName)
+		}
+	}
+	directory := t.TempDir()
+	newCertificate(t, directory)
+	if encryption, err := encryptionFor("127.0.0.1:7001", filepath.Join(directory, "certificate.pem")); err != nil || encryption == nil || encryption.RootCAs == nil {
+		t.Errorf("a certificate file at a loopback address: %v", err)
+	}
+	empty := filepath.Join(directory, "empty.pem")
+	os.WriteFile(empty, nil, 0o600)
+	if _, err := encryptionFor("127.0.0.1:7001", empty); err == nil {
+		t.Error("a file without a certificate was accepted")
+	}
+	if _, err := encryptionFor("no port", ""); err == nil {
+		t.Error("an address without a port was accepted")
 	}
 }

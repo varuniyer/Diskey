@@ -204,7 +204,7 @@ The reply is Invalid when a name breaks the rule for names, and for operation 19
 
 ## Stream, Operation 20
 
-`diskey backup -replica-of` sends this operation (see [Credentials](credentials.md) and [Network Backup](backup.md#network-backup)).
+`diskey backup -from` sends this operation (see [Credentials](credentials.md) and [Network Backup](backup.md#network-backup)).
 
 | Field | Content |
 | --- | --- |
