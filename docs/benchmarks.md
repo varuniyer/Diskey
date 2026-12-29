@@ -193,50 +193,50 @@ The bytes are per operation and come from the server's network counters at 1 thr
 | putprevious | 1,108 | 1,100 | 1,221 | 1,180 | 193 |
 | deleteprevious | 104 | 1,100 | 217 | 1,180 | 193 |
 
-The next table gives rates in operations per second and latencies in microseconds. A batch at 64 threads can fail its condition, because 64 threads update the same 100 counters at once.
+The next table gives rates in operations per second and latencies in milliseconds. A batch at 64 threads can fail its condition, because 64 threads update the same 100 counters at once.
 
 | Operation | Variant | Rate at 1 thread | p50 at 1 thread | p99 at 1 thread | Rate at 64 threads | p50 at 64 threads | p99 at 64 threads |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| get | extended | 8,348 | 113 | 178 | 148,384 | 415 | 894 |
-| multiget | extended | 5,848 | 161 | 330 | 22,626 | 2,733 | 7,631 |
-| multiget | plain | 432 | 2,268 | 2,798 | 8,039 | 7,817 | 15,726 |
-| put | extended | 133 | 7,496 | 7,804 | 7,483 | 8,755 | 15,393 |
-| delete | extended | 134 | 7,464 | 7,698 | 7,940 | 8,025 | 8,891 |
-| exists | extended | 8,876 | 109 | 157 | 178,369 | 346 | 569 |
-| exists | plain | 4,753 | 110 | 760 | 131,551 | 421 | 1,241 |
-| listkeys | extended | 7,761 | 120 | 197 | 53,316 | 898 | 8,196 |
-| listkeys | plain | 2,333 | 383 | 847 | 5,449 | 11,734 | 25,341 |
-| limit | extended | 6,955 | 136 | 230 | 41,399 | 1,381 | 7,672 |
-| limit | plain | 60 | 13,511 | 30,956 | 89 | 772,579 | 1,408,887 |
-| reverse | extended | 6,636 | 142 | 242 | 40,326 | 1,405 | 8,003 |
-| reverse | plain | 59 | 13,577 | 30,941 | 90 | 767,274 | 1,319,317 |
-| cursor | extended | 2,308 | 382 | 913 | 5,409 | 11,826 | 25,623 |
-| cursor | plain | 119 | 6,700 | 16,823 | 151 | 420,482 | 849,919 |
-| count | extended | 7,503 | 129 | 184 | 34,520 | 1,578 | 8,999 |
-| count | plain | 1,215 | 686 | 4,128 | 1,880 | 28,191 | 71,946 |
-| groupcount | extended | 1,228 | 807 | 900 | 1,398 | 46,119 | 58,289 |
-| groupcount | plain | 11 | 105,680 | 113,304 | 19 | 3,388,931 | 4,758,713 |
-| condget | extended | 9,036 | 108 | 143 | 199,844 | 319 | 495 |
-| condget | plain | 9,047 | 106 | 146 | 142,331 | 418 | 789 |
-| batch | extended | 128 | 7,778 | 8,140 | 6,661 | 9,541 | 22,161 |
-| batch | plain | 66 | 15,225 | 15,656 | 3,584 | 17,677 | 48,717 |
-| lease | extended | 134 | 7,470 | 7,715 | 8,024 | 7,948 | 8,411 |
-| lease | plain | 179 | 7,630 | 7,963 | 111,657 | 214 | 10,707 |
-| rangescan | extended | 2,320 | 391 | 790 | 5,453 | 11,710 | 25,403 |
-| rangescan | plain | 1,447 | 648 | 1,217 | 5,071 | 10,281 | 25,098 |
-| rangedelete | extended | 134 | 7,485 | 7,716 | 7,022 | 9,051 | 9,673 |
-| rangedelete | plain | 130 | 7,665 | 7,960 | 6,527 | 9,380 | 26,337 |
-| conditionversion | extended | 134 | 7,471 | 7,736 | 7,887 | 8,063 | 8,578 |
-| conditionversion | plain | 129 | 7,732 | 7,958 | 7,336 | 8,666 | 9,334 |
-| conditionvalue | extended | 134 | 7,472 | 7,694 | 7,679 | 8,243 | 9,900 |
-| conditionvalue | plain | 130 | 7,696 | 7,993 | 7,239 | 8,774 | 9,576 |
-| conditionrange | extended | 134 | 7,472 | 7,707 | 7,788 | 8,192 | 8,595 |
-| conditionrange | plain | 129 | 7,728 | 8,142 | 6,731 | 9,193 | 20,793 |
-| putprevious | extended | 133 | 7,507 | 7,774 | 7,092 | 8,998 | 28,069 |
-| putprevious | plain | 129 | 7,720 | 8,042 | 6,532 | 9,358 | 38,268 |
-| deleteprevious | extended | 132 | 7,604 | 7,890 | 7,881 | 8,061 | 9,661 |
-| deleteprevious | plain | 126 | 7,928 | 8,230 | 7,583 | 8,383 | 9,052 |
-| sequence | extended | 9,299 | 103 | 177 | 256,387 | 228 | 365 |
+| get | extended | 8,348 | 0.11 | 0.18 | 148,384 | 0.41 | 0.89 |
+| multiget | extended | 5,848 | 0.16 | 0.33 | 22,626 | 2.73 | 7.63 |
+| multiget | plain | 432 | 2.27 | 2.80 | 8,039 | 7.82 | 15.73 |
+| put | extended | 133 | 7.50 | 7.80 | 7,483 | 8.76 | 15.39 |
+| delete | extended | 134 | 7.46 | 7.70 | 7,940 | 8.03 | 8.89 |
+| exists | extended | 8,876 | 0.11 | 0.16 | 178,369 | 0.35 | 0.57 |
+| exists | plain | 4,753 | 0.11 | 0.76 | 131,551 | 0.42 | 1.24 |
+| listkeys | extended | 7,761 | 0.12 | 0.20 | 53,316 | 0.90 | 8.20 |
+| listkeys | plain | 2,333 | 0.38 | 0.85 | 5,449 | 11.73 | 25.34 |
+| limit | extended | 6,955 | 0.14 | 0.23 | 41,399 | 1.38 | 7.67 |
+| limit | plain | 60 | 13.51 | 30.96 | 89 | 772.58 | 1,408.89 |
+| reverse | extended | 6,636 | 0.14 | 0.24 | 40,326 | 1.41 | 8.00 |
+| reverse | plain | 59 | 13.58 | 30.94 | 90 | 767.27 | 1,319.32 |
+| cursor | extended | 2,308 | 0.38 | 0.91 | 5,409 | 11.83 | 25.62 |
+| cursor | plain | 119 | 6.70 | 16.82 | 151 | 420.48 | 849.92 |
+| count | extended | 7,503 | 0.13 | 0.18 | 34,520 | 1.58 | 9.00 |
+| count | plain | 1,215 | 0.69 | 4.13 | 1,880 | 28.19 | 71.95 |
+| groupcount | extended | 1,228 | 0.81 | 0.90 | 1,398 | 46.12 | 58.29 |
+| groupcount | plain | 11 | 105.68 | 113.30 | 19 | 3,388.93 | 4,758.71 |
+| condget | extended | 9,036 | 0.11 | 0.14 | 199,844 | 0.32 | 0.49 |
+| condget | plain | 9,047 | 0.11 | 0.15 | 142,331 | 0.42 | 0.79 |
+| batch | extended | 128 | 7.78 | 8.14 | 6,661 | 9.54 | 22.16 |
+| batch | plain | 66 | 15.22 | 15.66 | 3,584 | 17.68 | 48.72 |
+| lease | extended | 134 | 7.47 | 7.71 | 8,024 | 7.95 | 8.41 |
+| lease | plain | 179 | 7.63 | 7.96 | 111,657 | 0.21 | 10.71 |
+| rangescan | extended | 2,320 | 0.39 | 0.79 | 5,453 | 11.71 | 25.40 |
+| rangescan | plain | 1,447 | 0.65 | 1.22 | 5,071 | 10.28 | 25.10 |
+| rangedelete | extended | 134 | 7.49 | 7.72 | 7,022 | 9.05 | 9.67 |
+| rangedelete | plain | 130 | 7.67 | 7.96 | 6,527 | 9.38 | 26.34 |
+| conditionversion | extended | 134 | 7.47 | 7.74 | 7,887 | 8.06 | 8.58 |
+| conditionversion | plain | 129 | 7.73 | 7.96 | 7,336 | 8.67 | 9.33 |
+| conditionvalue | extended | 134 | 7.47 | 7.69 | 7,679 | 8.24 | 9.90 |
+| conditionvalue | plain | 130 | 7.70 | 7.99 | 7,239 | 8.77 | 9.58 |
+| conditionrange | extended | 134 | 7.47 | 7.71 | 7,788 | 8.19 | 8.60 |
+| conditionrange | plain | 129 | 7.73 | 8.14 | 6,731 | 9.19 | 20.79 |
+| putprevious | extended | 133 | 7.51 | 7.77 | 7,092 | 9.00 | 28.07 |
+| putprevious | plain | 129 | 7.72 | 8.04 | 6,532 | 9.36 | 38.27 |
+| deleteprevious | extended | 132 | 7.60 | 7.89 | 7,881 | 8.06 | 9.66 |
+| deleteprevious | plain | 126 | 7.93 | 8.23 | 7,583 | 8.38 | 9.05 |
+| sequence | extended | 9,299 | 0.10 | 0.18 | 256,387 | 0.23 | 0.36 |
 
 The operations added by the range, condition, previous-value, and sequence frames run as follows.
 
@@ -253,12 +253,12 @@ The server reads each value into its reply and keeps one reply buffer of at most
 - The server ran at commit `58b67f1` on an m9g.xlarge, on one processor (`taskset -c 0`) with plain loopback and a data directory on memory-backed storage, so every sync cost nothing. go-ycsb ran on the three other processors, and each run lasted 30 seconds after a load of 500,000 records of ten 100-byte fields.
 - Each cell is the mean of five runs, with the minimum and maximum in parentheses.
 
-| workload, threads | operations per second | p50, µs | p99, µs | bytes allocated per operation | collector's share of the Go runtime's CPU time | peak PSS, MB |
+| workload, threads | operations per second | p50, ms | p99, ms | bytes allocated per operation | collector's share of the Go runtime's CPU time | peak PSS, MB |
 |---|---|---|---|---|---|---|
-| C 64 | 140,124 (139,006 to 142,134) | 435 (428 to 439) | 1,116 (1,108 to 1,131) | 1,518 | 2.3% (2.2 to 2.3) | 333 (330 to 336) |
-| C 256 | 136,247 (135,104 to 137,338) | 1,827 (1,812 to 1,841) | 4,295 (4,227 to 4,383) | 1,470 | 1.9% (1.9 to 2.0) | 384 (381 to 387) |
-| E 64 | 12,439 (12,352 to 12,519) | 4,906 (4,879 to 4,935) | 13,596 (13,543 to 13,671) | 63,644 | 7.5% (7.4 to 7.5) | 463 (459 to 467) |
-| E 256 | 12,404 (12,285 to 12,514) | 20,383 (20,191 to 20,591) | 39,397 (38,815 to 39,871) | 62,191 | 7.1% (7.0 to 7.1) | 628 (623 to 635) |
+| C 64 | 140,124 (139,006 to 142,134) | 0.43 (0.43 to 0.44) | 1.12 (1.11 to 1.13) | 1,518 | 2.3% (2.2 to 2.3) | 333 (330 to 336) |
+| C 256 | 136,247 (135,104 to 137,338) | 1.83 (1.81 to 1.84) | 4.29 (4.23 to 4.38) | 1,470 | 1.9% (1.9 to 2.0) | 384 (381 to 387) |
+| E 64 | 12,439 (12,352 to 12,519) | 4.91 (4.88 to 4.93) | 13.60 (13.54 to 13.67) | 63,644 | 7.5% (7.4 to 7.5) | 463 (459 to 467) |
+| E 256 | 12,404 (12,285 to 12,514) | 20.38 (20.19 to 20.59) | 39.40 (38.81 to 39.87) | 62,191 | 7.1% (7.0 to 7.1) | 628 (623 to 635) |
 
 ## Errors
 
