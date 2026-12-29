@@ -11,7 +11,7 @@ import (
 
 const treeName = "data.btree"
 
-// temporaryTreeName is the name under which a copy or a backup writes a tree before it takes treeName.
+// temporaryTreeName is the name under which a backup writes a tree before it takes treeName.
 const temporaryTreeName = treeName + ".tmp"
 
 var rootMagic = [4]byte{'G', 'L', 'B', '3'}
@@ -111,18 +111,9 @@ func (store *Store) freeze(segment uint32) {
 	store.reading.Unlock()
 }
 
-// beingRead reports whether a replica copies the checkpoint or another open of the tree holds a shared lock.
-// Free pages, value files, and old segments must stay as they are meanwhile.
-func (store *Store) beingRead() bool {
-	store.holding.Lock()
-	defer store.holding.Unlock()
-	for retention := range store.retentions {
-		if retention.root != nil {
-			return true
-		}
-	}
-	return store.files.Shared(store.pages.file)
-}
+// beingRead reports whether a backup or another open of the tree holds a shared lock. Free pages, value files,
+// and old segments must stay as they are meanwhile.
+func (store *Store) beingRead() bool { return store.files.Shared(store.pages.file) }
 
 // merge writes the frozen changes into a new tree beside the present one, publishes it, and trims the log. The caller
 // holds checkpointing. A failed write leaves the changes frozen for a later attempt, and a failed sync stops the store.
@@ -296,39 +287,12 @@ func (store *Store) merge() (err error) {
 	if err := store.reclaim(); err != nil || store.beingRead() {
 		return err
 	}
-	// Each reader of the log starts at keep or after it.
 	segments, err := logSegments(store.files, store.directory)
 	if err != nil {
 		return err
 	}
-	keep, retained := store.root.Segment, int64(0)
-	for _, segment := range slices.Backward(segments) {
-		if segment >= store.root.Segment {
-			continue
-		}
-		opened, err := store.files.OpenFile(store.path(segment), os.O_RDONLY, 0)
-		if err != nil {
-			return err
-		}
-		size, err := opened.Seek(0, io.SeekEnd)
-		opened.Close()
-		if err != nil {
-			return err
-		}
-		if retained += size; retained > store.options.LogRetainBytes {
-			break
-		}
-		keep = segment
-	}
-	store.holding.Lock()
-	for retention := range store.retentions {
-		if retention.segment != nil {
-			keep = min(keep, *retention.segment)
-		}
-	}
-	store.holding.Unlock()
 	for _, segment := range segments {
-		if segment < keep {
+		if segment < store.root.Segment {
 			if err := store.files.Remove(store.path(segment)); err != nil {
 				return err
 			}
@@ -350,7 +314,7 @@ type retiredValues struct {
 }
 
 // reclaim frees the retired pages that every read has left, and removes the retired value files unless a
-// copy of a checkpoint may still read one. The caller holds checkpointing.
+// backup may still read one. The caller holds checkpointing.
 func (store *Store) reclaim() error {
 	// Every read of the store reaches a generation at or above the lowest that is pinned.
 	store.holding.Lock()
@@ -397,8 +361,7 @@ func (store *Store) rotate(segment uint32) error {
 	}
 	store.reading.Lock()
 	ended := store.log
-	store.log, store.segment, store.size, store.segmentStart = opened, segment, 0, store.sequence
-	store.notify()
+	store.log, store.segment, store.size = opened, segment, 0
 	store.reading.Unlock()
 	if err := ended.Close(); err != nil {
 		return err
@@ -407,8 +370,7 @@ func (store *Store) rotate(segment uint32) error {
 	return nil
 }
 
-// Checkpoint writes every change in memory into the tree and trims the log. It starts a segment after a marker,
-// so only a primary calls it, and AppendLog checkpoints a replica.
+// Checkpoint writes every change in memory into the tree and trims the log.
 func (store *Store) Checkpoint() error {
 	store.checkpointing.Lock()
 	defer store.checkpointing.Unlock()

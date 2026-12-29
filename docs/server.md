@@ -18,7 +18,6 @@ diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash 
 | `-cache-bytes` | About the most memory in bytes for decoded nodes of the tree, 512 MiB by default (see [Limits](limits.md)). |
 | `-request-semaphore-bytes` and `-reply-semaphore-bytes` | The server bounds large requests and scan and multi-get replies with these semaphores, which hold 128 MiB each by default and at least 64 MiB and 8 MiB (see [Limits](limits.md#server)). |
 | `-checkpoint-bytes` | The bytes of changes in memory, or of the log's segment, at which a checkpoint is due, 128 MiB by default and at least 1 (see [Checkpoints](format.md#checkpoints)). |
-| `-log-retain-bytes` | The log before the checkpoint that the store keeps, in bytes, 1 GiB by default. |
 | `-backup-password-hash` and `-backup-networks` | The file that holds the backup credential's password hash, and the networks from which it logs in, as prefixes with commas between them. The default is `127.0.0.0/8,::1/128`. A server admits network backups only when it has the hash (see [Network Backup](backup.md#network-backup)). |
 
 With `-certificate` and `-key`, every connection is TLS under Go's default settings for a server, which accept TLS 1.2 and TLS 1.3. The server reads the two files once, at its start.

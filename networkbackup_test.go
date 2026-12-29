@@ -321,8 +321,7 @@ func TestANetworkBackupOfDamagedFilesFails(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			data := t.TempDir()
-			// A store that retains no earlier segment keeps one log file.
-			opened, err := store.Open(data, store.Options{CacheBytes: 1 << 20, CheckpointBytes: 1 << 30})
+			opened, err := store.Open(data)
 			if err != nil {
 				t.Fatal(err)
 			}

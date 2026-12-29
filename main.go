@@ -152,12 +152,11 @@ func main() {
 	compressionLevel := flag.Int("compression-level", 5, "The server compresses values with deflate at this level, from 1 to 9.")
 	cacheBytes := flag.Int("cache-bytes", store.DefaultOptions.CacheBytes, "The server keeps at most about this many bytes of the tree's decoded nodes in memory.")
 	checkpointBytes := flag.Int("checkpoint-bytes", store.DefaultOptions.CheckpointBytes, "A checkpoint is due once the changes in memory or the log's segment reach this many bytes, at least 1.")
-	logRetainBytes := flag.Int64("log-retain-bytes", store.DefaultOptions.LogRetainBytes, "The server retains this many bytes of the log before its checkpoint for network backups.")
 	requestSemaphoreBytes := flag.Int("request-semaphore-bytes", semaphoreBytes, fmt.Sprintf("The request frames over %d bytes hold at most this many bytes together, at least %d.", largeBytes, maxRequestBytes))
 	replySemaphoreBytes := flag.Int("reply-semaphore-bytes", semaphoreBytes, fmt.Sprintf("The scans, range scans, and multi-gets take %d bytes each of this many, at least %d.", maxReplyBytes, maxReplyBytes))
 	flag.Parse()
 	if *data == "" || *adminHashFile == "" || (*certificateFile == "") != (*keyFile == "") ||
-		*cacheBytes < 0 || *requestSemaphoreBytes < maxRequestBytes || *replySemaphoreBytes < maxReplyBytes || *checkpointBytes < 1 || *logRetainBytes < 0 {
+		*cacheBytes < 0 || *requestSemaphoreBytes < maxRequestBytes || *replySemaphoreBytes < maxReplyBytes || *checkpointBytes < 1 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -201,7 +200,7 @@ func main() {
 	if configuration != nil {
 		listener = tls.NewListener(listener, configuration)
 	}
-	opened, err := store.Open(*data, store.Options{CacheBytes: *cacheBytes, CheckpointBytes: *checkpointBytes, LogRetainBytes: *logRetainBytes})
+	opened, err := store.Open(*data, store.Options{CacheBytes: *cacheBytes, CheckpointBytes: *checkpointBytes})
 	if err != nil {
 		log.Fatal(err)
 	}

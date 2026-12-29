@@ -150,7 +150,8 @@ func markedEnd(source fileSystem, path string, segment, checksum uint32, last bo
 	return end, after, err
 }
 
-// A treeImage reads the pages of the tree's file as readTreeImage gives them.
+// A treeImage reads the pages of the tree's file that the root covers, with the root alone in its slot. A page
+// that the checkpoint leaves unused reads as whatever it holds.
 type treeImage struct {
 	tree   file
 	root   rootRecord
@@ -158,12 +159,22 @@ type treeImage struct {
 }
 
 func (image *treeImage) Read(to []byte) (int, error) {
-	to = to[:min(int64(len(to)), treeBytes(image.root)-image.offset)]
+	to = to[:min(int64(len(to)), int64(image.root.Pages)*int64(pageBytes)-image.offset)]
 	if len(to) == 0 {
 		return 0, io.EOF
 	}
-	if err := readTreeImage(image.tree, image.root, to, image.offset); err != nil {
+	clear(to)
+	if _, err := image.tree.ReadAt(to, image.offset); err != nil && err != io.EOF {
 		return 0, err
+	}
+	for slot := range uint32(2) {
+		page := make([]byte, pageBytes)
+		if number, held := rootPage(image.root); number == slot {
+			page = held
+		}
+		if at := int64(slot)*int64(pageBytes) - image.offset; at < int64(len(to)) && at+int64(len(page)) > 0 {
+			copy(to[max(at, 0):], page[max(-at, 0):])
+		}
 	}
 	image.offset += int64(len(to))
 	return len(to), nil

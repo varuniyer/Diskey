@@ -10,7 +10,7 @@ import (
 // TestAHeldSnapshotOutlastsCheckpoints overwrites and deletes a held state's keys across several checkpoints, which
 // rewrite the tree's pages and value files, and reads the held state again.
 func TestAHeldSnapshotOutlastsCheckpoints(t *testing.T) {
-	store, err := Open(t.TempDir(), Options{CacheBytes: 0, CheckpointBytes: 64 << 10, LogRetainBytes: 0})
+	store, err := Open(t.TempDir(), Options{CacheBytes: 0, CheckpointBytes: 64 << 10})
 	if err != nil {
 		t.Fatal(err)
 	}

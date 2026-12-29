@@ -46,4 +46,4 @@ The server leaves the Go runtime's memory limit at its default, which is unlimit
 
 Each connection keeps the buffer that held its last read reply, up to 256 KiB, for the next read reply, and one buffer for the frames of read requests of at most 64 KiB. The buffers of 4,096 connections hold at most about 1 GiB and 256 MiB. [Server](#server) states the semaphores for larger requests and of scan and multi-get replies.
 
-The data directory holds the tree, the value files, the log after the checkpoint, and up to `-log-retain-bytes` of earlier log.
+The data directory holds the tree, the value files, and the log after the checkpoint. While a backup runs, over the network or on the machine, checkpoints keep the whole log, the value files that they drop, and the tree's free pages, so the directory grows with each commit until the backup ends.

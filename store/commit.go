@@ -113,7 +113,6 @@ func (store *Store) Update(write func(*Transaction) error) (err error) {
 	applyChanges(delta, storedChanges)
 	store.reading.Lock()
 	store.delta, store.size, store.chainedChecksum, store.sequence = delta, store.size+int64(len(encoded))+headerBytes, chainedChecksum, transaction.sequence
-	store.notify()
 	store.reading.Unlock()
 	store.deleted.record(transaction.changes, transaction.sequence)
 	return nil

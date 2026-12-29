@@ -47,6 +47,8 @@ func runFaulted(memory *memoryFileSystem, steps []step, seed uint64) []string {
 	// to the disk and returned an error, is applied in one copy of each model.
 	allowed := []map[string]string{{}}
 	var store *Store
+	// The whole log stays, against which each open checks the deleted-key table.
+	memory.keepsLogs = true
 	open := func() {
 		for range 3 {
 			var err error

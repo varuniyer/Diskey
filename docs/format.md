@@ -71,7 +71,7 @@ A checkpoint that writes a large value writes all of them to one new file, whose
 | | the key |
 | | the value's stored bytes |
 
-The meta data counts the bytes of each file's records that the tree has dropped, its dead bytes, and a checkpoint that leaves a file with only dead bytes drops it from the list. A file with more dead bytes than half its size is collected by the next checkpoint that writes: the checkpoint reads the file, and each record that the tree still names moves to the new file. One checkpoint moves about `-checkpoint-bytes` of values at most. Collection stops at a damaged record, and the file keeps that record and those after it. A checkpoint removes a dropped file after the reads of earlier trees, and the backups, verifications, and copies of a checkpoint that read the tree, have ended.
+The meta data counts the bytes of each file's records that the tree has dropped, its dead bytes, and a checkpoint that leaves a file with only dead bytes drops it from the list. A file with more dead bytes than half its size is collected by the next checkpoint that writes: the checkpoint reads the file, and each record that the tree still names moves to the new file. One checkpoint moves about `-checkpoint-bytes` of values at most. Collection stops at a damaged record, and the file keeps that record and those after it. A checkpoint removes a dropped file after the reads of earlier trees, and the backups and verifications that read the tree have ended.
 
 ## Dictionaries
 
@@ -97,13 +97,13 @@ A checkpoint is due once the changes in memory, or the current segment, reach `-
 
 A commit waits for the checkpoint once the changes in memory reach twice the bound, so a failing checkpoint stops commits before memory grows further.
 
-A checkpoint then trims the log. It keeps the segments from the checkpoint's own on, the earlier segments that fit in `-log-retain-bytes`, and every segment that a connected replica has still to read. A checkpoint writes over a page that a tree left only once every read of an earlier tree has ended. While a backup, a verification, or a replica's copy of a checkpoint reads the tree, a checkpoint appends to the file instead of writing over free pages, and it leaves the log untrimmed.
+A checkpoint then trims the log. It keeps the segments from the checkpoint's own on. A checkpoint writes over a page that a tree left only once every read of an earlier tree has ended. While a backup or a verification reads the tree, a checkpoint appends to the file instead of writing over free pages, and it leaves the log untrimmed.
 
 ## Recovery
 
 `Open` removes every file whose name ends in `.tmp`. It also removes every value file that the root leaves unnamed, and it keeps these value files while a backup reads the tree. It returns an error for a `.log` file whose name is other than eight decimal digits. It reads the two root slots, and it writes and syncs the one that it chose, because the root may be in the page cache alone. A directory without a root may hold only empty segments, which a crash during the first open leaves. A segment with bytes beside no root is damage.
 
-When the root's segment and every later one are absent, `Open` removes the earlier segments, which a replica's copy of a checkpoint leaves behind, syncs the directory, and starts the root's segment. `Open` then replays the segments from the root's one on, which must be consecutive, and it stops at the first of these:
+When the root's segment and every later one are absent, `Open` removes the earlier segments, which the loss of the newest segment leaves behind, syncs the directory, and starts the root's segment. `Open` then replays the segments from the root's one on, which must be consecutive, and it stops at the first of these:
 
 - The last segment ends inside a header or inside the payload that a header states. That is a commit that a power cut interrupted.
 - A header's two length fields disagree. When only zero bytes follow that header, a length reached the disk without its bytes, which is also an interrupted commit. Any other byte after it is damage.

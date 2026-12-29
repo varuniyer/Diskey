@@ -14,19 +14,18 @@ import (
 	"syscall"
 )
 
-// CacheBytes bounds the decoded tree nodes that a store keeps. A checkpoint is due once the changes in memory or
-// the log's segment reach CheckpointBytes, and LogRetainBytes bounds the segments that a checkpoint keeps before its own.
+// Options bound a store. CacheBytes bounds the decoded tree nodes that it keeps. A checkpoint is due once the changes in memory or
+// the log's segment reach CheckpointBytes.
 type Options struct {
 	CacheBytes      int
 	CheckpointBytes int
-	LogRetainBytes  int64
 }
 
-var DefaultOptions = Options{CacheBytes: 512 << 20, CheckpointBytes: 128 << 20, LogRetainBytes: 1 << 30}
+var DefaultOptions = Options{CacheBytes: 512 << 20, CheckpointBytes: 128 << 20}
 
 // A Store is one directory's tree and log. Goroutines lock viewing, checkpointing, writing, reading, and holding in that order.
 // checkpointing guards the free pages, value files, what is retired, and the frozen checkpoint. writing guards commits,
-// reading guards root, delta, frozen, and the log's place, and holding guards retentions and pinned. failed stops commits.
+// reading guards root, delta, frozen, and the log's place, and holding guards pinned. failed stops commits.
 type Store struct {
 	viewing                sync.RWMutex
 	checkpointing, writing sync.Mutex
@@ -46,18 +45,15 @@ type Store struct {
 	checkpointError        error
 	deleted                *deletedKeys
 	segment                uint32
-	segmentStart           uint64
 	log                    file
 	size                   int64
 	chainedChecksum        uint32
 	sequence               uint64
 	marked                 bool
 	failed                 error
-	changed                chan struct{}
 	compression            *compression
 	dictionaries           sync.Map
 	holding                sync.Mutex
-	retentions             map[*Retention]bool
 	pinned                 map[uint64]int
 	lock                   *os.File
 }
@@ -85,7 +81,7 @@ func Open(directory string, options ...Options) (*Store, error) {
 }
 
 func openOn(files fileSystem, directory string, options ...Options) (*Store, error) {
-	store := &Store{directory: directory, files: files, options: DefaultOptions, changed: make(chan struct{}), retentions: map[*Retention]bool{}, pinned: map[uint64]int{}}
+	store := &Store{directory: directory, files: files, options: DefaultOptions, pinned: map[uint64]int{}}
 	if len(options) > 0 {
 		store.options = options[0]
 	}
@@ -195,16 +191,10 @@ func (store *Store) load() (err error) {
 	if err := writeRoot(pages, root); err != nil {
 		return err
 	}
-	// The tree, root, free list, value files, and deleted keys change together, so a failed load leaves the earlier ones readable.
 	store.free, store.valueFiles, store.deleted = pages.readMeta(root)
 	store.pages, store.root = pages, root
-	store.delta, store.frozen, store.retired = newIndex(), nil, nil
-	// The pins are of the earlier tree's generations. Only held snapshots can have one here, and they end with that tree.
-	store.holding.Lock()
-	clear(store.pinned)
-	store.holding.Unlock()
+	store.delta = newIndex()
 	store.sequence, store.chainedChecksum, store.marked = root.Sequence, root.Checksum, true
-	store.dictionaries.Clear()
 	// A crash before a checkpoint publishes its root, or before it removes dead value files, leaves value files
 	// that the root does not name.
 	entries, err := store.files.ReadDirectory(store.directory)
@@ -226,7 +216,7 @@ func (store *Store) load() (err error) {
 		return err
 	}
 	if len(following) == 0 {
-		// A replica's copy of a checkpoint leaves older segments, which end before the checkpoint's segment.
+		// A directory that lost its newest segment keeps older ones, which end before the checkpoint's segment.
 		// Their removal is durable before the checkpoint's segment exists, so a later open reads none of them.
 		for _, segment := range segments {
 			if err := store.files.Remove(store.path(segment)); err != nil {
@@ -241,12 +231,11 @@ func (store *Store) load() (err error) {
 	// named collects the dictionaries that compressed values name.
 	named := map[uint32]bool{}
 	for i, segment := range following {
-		// The store keeps its earlier log until this one is open, so Close and stream reads always find a log.
 		logFile, err := store.files.OpenFile(store.path(segment), os.O_CREATE|os.O_RDWR, 0o600)
 		if err != nil {
 			return err
 		}
-		store.segment, store.log, store.segmentStart = segment, logFile, store.sequence
+		store.segment, store.log = segment, logFile
 		size, err := rewoundSize(logFile)
 		if err != nil {
 			return err
@@ -414,9 +403,6 @@ func (held *HeldSnapshot) View(read func(Reader) error) (err error) {
 	store := held.state.store
 	store.viewing.RLock()
 	defer store.viewing.RUnlock()
-	if held.state.pages != store.pages {
-		return ErrSnapshotEnded
-	}
 	defer guard(&err)
 	return read(Reader{held.state})
 }
@@ -431,9 +417,7 @@ func (held *HeldSnapshot) Release() {
 	store := held.state.store
 	store.viewing.RLock()
 	defer store.viewing.RUnlock()
-	if held.state.pages == store.pages {
-		store.unpin(held.state)
-	}
+	store.unpin(held.state)
 	held.state, held.released = snapshot{}, true
 }
 

@@ -145,6 +145,8 @@ func TestOpenRefusesALogWithoutASegmentNumber(t *testing.T) {
 // segment anew.
 func TestOpenReplaysTheSegmentsFromTheCheckpointOn(t *testing.T) {
 	memory := newMemoryFileSystem(nil)
+	// The checkpoints keep the older segments.
+	memory.keepsLogs = true
 	store, err := openOn(memory, "d")
 	if err != nil {
 		t.Fatal(err)

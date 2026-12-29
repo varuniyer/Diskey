@@ -1,6 +1,6 @@
 # Operations
 
-The package `store` is the store's interface. `store.Open` opens a directory, with `Options` that bound the node cache, the changes in memory, and the retained log, and `Close` releases it. `Open` holds an exclusive advisory lock on the directory until `Close`, taken with `flock`, so a second store on the same directory fails to open, in the same process or another.
+The package `store` is the store's interface. `store.Open` opens a directory, with `Options` that bound the node cache and the changes in memory, and `Close` releases it. `Open` holds an exclusive advisory lock on the directory until `Close`, taken with `flock`, so a second store on the same directory fails to open, in the same process or another.
 
 Keys and values are arbitrary bytes. A key or a value is at most 4 GiB less one byte, and so is the record of one commit.
 
@@ -42,15 +42,11 @@ Every commit that changes the store takes the next sequence number, starting at 
 
 A range condition holds when the keys in `[Key, End)` are as they were at the sequence number `Since`, which means that the last put, delete, or insert in the range came at or before `Since`. A condition without `HasEnd` is unbounded above. The store decides it from three sources: the keys, where a put or an insert leaves a version above `Since`, the deleted-key table, and the changes of the commit so far. A deleted key leaves the tree, so the table holds each deleted key with the sequence number of its last delete, for the newest deletes up to a cap (see [Limits](limits.md)). A delete in a commit takes the commit's last sequence number, which makes the table the same after a replay as before it. A commit that deletes one key twice counts one delete toward the cap.
 
-The minimum accepted sequence is the lowest `Since` for which the table's answer is complete. It is 0 until the store drops a delete, and a dropped delete raises it to that delete's sequence number. A checkpoint holds the table and the minimum, so both survive a restart. A replica fills its table from the records that it appends, and a copy of a checkpoint brings the primary's table. A condition whose `Since` is below the minimum fails, even when nothing in its range changed. A `Since` after the store's last commit returns `ErrFutureSequence`. The keys that one `Batch`'s range conditions scan stop at a limit (see [Limits](limits.md)), where `Batch` returns `ErrScanLimit`.
+The minimum accepted sequence is the lowest `Since` for which the table's answer is complete. It is 0 until the store drops a delete, and a dropped delete raises it to that delete's sequence number. A checkpoint holds the table and the minimum, so both survive a restart. A backup holds the table and the minimum of its checkpoint, and the log after it. A condition whose `Since` is below the minimum fails, even when nothing in its range changed. A `Since` after the store's last commit returns `ErrFutureSequence`. The keys that one `Batch`'s range conditions scan stop at a limit (see [Limits](limits.md)), where `Batch` returns `ErrScanLimit`.
 
 ## Checkpoints
 
 `Checkpoint` writes the changes in memory into the tree and trims the log (see [Checkpoints](format.md#checkpoints)). `CheckpointIfDue` starts that work beside the caller once it is due, and it returns the error of an earlier checkpoint. A caller runs `CheckpointIfDue` after its commits, which stay committed whatever it returns.
-
-## Replication
-
-`ReadLog` returns whole records after a position of the log, and `AppendLog` appends a chunk of them to a replica. A `Retention` keeps what one replica reads and returns parts of a checkpoint. `BeginCheckpointCopy` receives them (see [Network Backup](backup.md#network-backup)).
 
 ## Backup
 
