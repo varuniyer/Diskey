@@ -276,7 +276,7 @@ func (server *server) serveConnection(socket net.Conn) {
 		administrative := incomingRequest.operation >= operationSetCredential && incomingRequest.operation != operationBackup
 		switch {
 		case incomingRequest.operation == operationBackup && from == server.credentials.backup:
-			if server.sendBackup(sendNow) != nil {
+			if server.sendBackup(incomingRequest.backupID, incomingRequest.offset, sendNow) != nil {
 				return
 			}
 		case incomingRequest.operation == operationBackup || from == server.credentials.backup || administrative != (from == server.credentials.admin):

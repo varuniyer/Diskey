@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/binary"
 	"fmt"
 	"net"
 	"net/netip"
@@ -46,21 +47,30 @@ func admitBackups(t *testing.T, runningServer *server) {
 	}
 }
 
-// backupReplies sends a backup request and returns the replies through the one that ends the backup.
+// newBackupRequest asks for a new backup: its ID is empty, and it starts at the first byte.
+var newBackupRequest = []byte{operationBackup, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+
+// backupReplies asks for a new backup and returns the replies through the one with its last byte.
 func backupReplies(t *testing.T, client *testClient) (replies [][]byte) {
 	t.Helper()
-	if err := client.send([]byte{operationBackup}); err != nil {
+	if err := client.send(newBackupRequest); err != nil {
 		t.Fatal(err)
 	}
-	for {
+	var size, read uint64
+	for read == 0 || read < size {
 		reply, err := client.receive()
 		if err != nil || len(reply) < 2 || reply[0] != statusOK {
 			t.Fatalf("reply %d of a backup is %q, %v", len(replies), reply, err)
 		}
-		if replies = append(replies, bytes.Clone(reply)); reply[1] == partEnd {
-			return replies
+		replies = append(replies, bytes.Clone(reply))
+		switch reply[1] {
+		case partFile:
+			size += binary.BigEndian.Uint64(reply[11:])
+		case partData:
+			read += uint64(len(reply) - 2)
 		}
 	}
+	return replies
 }
 
 // emptyDirectory returns a new directory to back up into.
@@ -85,19 +95,10 @@ func expectNoFiles(t *testing.T, to string) {
 
 func backupOfServer(t *testing.T, address string) (to string) {
 	t.Helper()
-	to = filepath.Join(t.TempDir(), "backup")
-	if err := os.Mkdir(to, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	summary, err := backupFrom(ctx, address, backupPassword, "", to)
+	to, err := backUp(t, address)
 	if err != nil {
 		t.Fatal(err)
 	}
-	verified, err := store.Verify(to)
-	expectEqual(t, err, nil)
-	expectEqual(t, verified, summary)
 	beside, err := os.ReadDir(filepath.Dir(to))
 	expectEqual(t, err, nil)
 	expectEqual(t, len(beside), 1)
@@ -222,7 +223,8 @@ func TestANetworkBackupUnderWritesHoldsAPrefix(t *testing.T) {
 	}
 }
 
-// replayingServer sends reply as it stands, so a test can cut or alter a real backup.
+// replayingServer answers a login and then writes reply to the next request and closes. It refuses the backup to
+// each later connection.
 func replayingServer(t *testing.T, reply []byte) (address string) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -231,20 +233,21 @@ func replayingServer(t *testing.T, reply []byte) (address string) {
 	}
 	t.Cleanup(func() { listener.Close() })
 	go func() {
-		socket, err := listener.Accept()
-		if err != nil {
-			return
+		for {
+			socket, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			reader := bufio.NewReader(socket)
+			if _, _, err := readFrame(reader, maxHelloBytes, nil); err == nil {
+				socket.Write([]byte{0, 0, 0, 1, statusOK})
+				if _, _, err := readFrame(reader, maxHelloBytes, nil); err == nil {
+					socket.Write(reply)
+				}
+			}
+			socket.Close()
+			reply = appendBytes(nil, []byte{statusInvalid})
 		}
-		defer socket.Close()
-		reader := bufio.NewReader(socket)
-		if _, _, err := readFrame(reader, maxHelloBytes, nil); err != nil {
-			return
-		}
-		socket.Write([]byte{0, 0, 0, 1, statusOK})
-		if _, _, err := readFrame(reader, maxHelloBytes, nil); err != nil {
-			return
-		}
-		socket.Write(reply)
 	}()
 	return listener.Addr().String()
 }
@@ -281,16 +284,27 @@ func TestACutOrRefusedBackupLeavesNoFiles(t *testing.T) {
 		}
 		stream = append(stream, frame...)
 	}
-	for name, wrong := range map[string][]byte{
-		"a file of no kind":    appendBytes(nil, []byte{statusOK, partFile, 9, 0, 0, 0, 0, 0, 0, 0, 0}),
-		"a short file reply":   appendBytes(nil, []byte{statusOK, partFile, store.TreeFile}),
-		"data before any file": appendBytes(nil, []byte{statusOK, partData, 1}),
-		"an end without files": appendBytes(nil, []byte{statusOK, partEnd}),
-		"a part of no kind":    appendBytes(appendBytes(nil, replies[0]), []byte{statusOK, 0}),
-		"every file twice":     append(slices.Clip(stream[:len(stream)-6]), stream...),
+	held := func(kind byte, size uint64) []byte {
+		reply := binary.BigEndian.AppendUint64([]byte{statusOK, partFile, kind}, 0)
+		return binary.BigEndian.AppendUint64(reply, size)
+	}
+	for name, wrong := range map[string][][]byte{
+		"data before the ID":      {{statusOK, partData, 1}},
+		"an empty ID":             {{statusOK, partID}},
+		"data without files":      {{statusOK, partID, 1}, {statusOK, partData, 1}},
+		"a part of no type":       {replies[0], {statusOK, 0}},
+		"a short file reply":      {{statusOK, partID, 1}, {statusOK, partFile, store.TreeFile}},
+		"a file of no type":       {{statusOK, partID, 1}, held(9, 1), {statusOK, partData, 1}},
+		"a file of negative size": {{statusOK, partID, 1}, held(store.SegmentFile, 1<<63), {statusOK, partData, 1}},
+		"more data than files":    {{statusOK, partID, 1}, held(store.SegmentFile, 1), {statusOK, partData, 1, 2}},
+		"a file twice":            {{statusOK, partID, 1}, held(store.SegmentFile, 1), held(store.SegmentFile, 1), {statusOK, partData, 1, 1}},
 	} {
+		var sent []byte
+		for _, reply := range wrong {
+			sent = appendBytes(sent, reply)
+		}
 		to := emptyDirectory(t)
-		if _, err := backupFrom(context.Background(), replayingServer(t, wrong), backupPassword, "", to); err == nil {
+		if _, err := backupFrom(context.Background(), replayingServer(t, sent), backupPassword, "", to); err == nil {
 			t.Errorf("%s made a backup", name)
 		}
 		expectNoFiles(t, to)
@@ -364,7 +378,7 @@ func TestAStalledBackupEnds(t *testing.T) {
 		client.must(t, statusOK, putRequest(fmt.Sprint("large", i), string(large)))
 	}
 	backupClient := login(t, address, nil, backupName, backupPassword)
-	expectEqual(t, backupClient.send([]byte{operationBackup}), nil)
+	expectEqual(t, backupClient.send(newBackupRequest), nil)
 	for _, running := range []int{1, 0} {
 		for deadline := time.Now().Add(20 * time.Second); len(runningServer.backups) != running; time.Sleep(time.Millisecond) {
 			if time.Now().After(deadline) {

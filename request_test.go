@@ -37,6 +37,8 @@ func encodeRequest(decodedRequest request) []byte {
 		return transactionRequest(decodedRequest.conditions, decodedRequest.effects)
 	case operationLease:
 		return leaseRequest(string(decodedRequest.key), string(decodedRequest.value), decodedRequest.milliseconds)
+	case operationBackup:
+		return binary.BigEndian.AppendUint64(appendBytes([]byte{operationBackup}, decodedRequest.backupID), decodedRequest.offset)
 	case operationSetCredential:
 		return setCredentialRequest(string(decodedRequest.key), string(decodedRequest.value))
 	case operationSetCompressionDictionary:
@@ -78,8 +80,9 @@ var definedRequests = [][]byte{
 	setCompressionDictionaryRequest(1<<32-1, nil),
 	{operationDeleteCredential, 0, 0, 0, 1, 'n'},
 	{operationListCredentials},
+	{operationBackup, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+	{operationBackup, 0, 0, 0, 1, 'i', 0, 0, 0, 0, 0, 0, 0, 9},
 	{operationDeleteProjectKeys, 0, 0, 0, 1, 'n'},
-	{operationBackup},
 }
 
 // These bodies each break one rule of the protocol.
@@ -92,7 +95,9 @@ var malformedRequests = map[string][]byte{
 	"the operation 23":                                         {23},
 	"a dictionary request without its bytes":                   setCompressionDictionaryRequest(1, []byte("d"))[:6],
 	"a dictionary request with a byte at its end":              append(setCompressionDictionaryRequest(1, []byte("d")), 0),
-	"a backup request with a byte at its end":                  {operationBackup, 0},
+	"a backup request with a byte at its end":                  {operationBackup, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+	"a backup request without its fields":                      {operationBackup},
+	"a new backup from an offset":                              {operationBackup, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1},
 	"a get with a byte after its version":                      append(getRequest("k"), 0),
 	"a get without its version":                                getRequest("k")[:6],
 	"a get with the flag 2":                                    {operationGet, 0, 0, 0, 1, 'k', 2, 0, 0, 0, 0, 0, 0, 0, 0},

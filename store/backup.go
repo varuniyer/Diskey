@@ -29,33 +29,19 @@ func backupOn(source, destination fileSystem, data, to string) (Summary, error) 
 		return Summary{}, err
 	}
 	defer backup.Abort()
-	if err := sendBackup(source, data, backup.Add); err != nil {
-		return Summary{}, err
-	}
-	return backup.Finish()
-}
-
-// SendBackup passes each file that a backup of the store holds to add, in the form that BackupWriter.Add takes.
-// Commits and checkpoints run beside it.
-func (store *Store) SendBackup(add func(kind byte, number uint64, content io.Reader) error) error {
-	return sendBackup(store.files, store.directory, add)
-}
-
-// sendBackup passes each file of a backup of the store in data to add.
-func sendBackup(source fileSystem, data string, add func(kind byte, number uint64, content io.Reader) error) error {
 	snapshot, err := openBackup(source, data, nil)
 	if err != nil {
-		return err
+		return Summary{}, err
 	}
 	defer snapshot.Close()
 	start := int64(0)
 	for _, held := range snapshot.Files {
-		if err := add(held.Kind, held.Number, &exactReader{io.NewSectionReader(snapshot, start, held.Size), held.Size}); err != nil {
-			return err
+		if err := backup.Add(held, io.NewSectionReader(snapshot, start, held.Size)); err != nil {
+			return Summary{}, err
 		}
 		start += held.Size
 	}
-	return nil
+	return backup.Finish()
 }
 
 // A BackupFile is one file of a backup. Kind holds its type, under another word because type is a Go keyword.
@@ -326,8 +312,10 @@ func newBackup(files fileSystem, to string) (*BackupWriter, error) {
 // temporaryTree is the path of the tree's file of the store in directory while it is being received.
 func temporaryTree(directory string) string { return filepath.Join(directory, temporaryTreeName) }
 
-// Add writes and syncs one file of the backup. The tree's file keeps a temporary name until Finish.
-func (backup *BackupWriter) Add(kind byte, number uint64, content io.Reader) error {
+// Add writes and syncs one file of the backup, whose bytes content reads. The tree's file keeps a temporary name
+// until Finish.
+func (backup *BackupWriter) Add(held BackupFile, content io.Reader) error {
+	kind, number := held.Kind, held.Number
 	var name string
 	switch {
 	case kind == TreeFile && number == 0:
@@ -345,7 +333,9 @@ func (backup *BackupWriter) Add(kind byte, number uint64, content io.Reader) err
 	}
 	backup.written = append(backup.written, name)
 	buffered := bufio.NewWriterSize(created, 1<<20)
-	if _, err = io.Copy(buffered, content); err == nil {
+	if _, err = io.CopyN(buffered, content, held.Size); err == io.EOF {
+		err = io.ErrUnexpectedEOF
+	} else if err == nil {
 		err = buffered.Flush()
 	}
 	if err == nil {
@@ -381,24 +371,4 @@ func (backup *BackupWriter) Abort() {
 	for _, name := range backup.written {
 		backup.files.Remove(name)
 	}
-}
-
-// An exactReader reads rest bytes of source and fails when source ends before them.
-type exactReader struct {
-	source io.Reader
-	rest   int64
-}
-
-func (reader *exactReader) Read(to []byte) (int, error) {
-	if reader.rest == 0 {
-		return 0, io.EOF
-	}
-	read, err := reader.source.Read(to[:min(int64(len(to)), reader.rest)])
-	if reader.rest -= int64(read); err == io.EOF {
-		err = nil
-		if reader.rest > 0 {
-			err = io.ErrUnexpectedEOF
-		}
-	}
-	return read, err
 }

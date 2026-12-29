@@ -280,7 +280,7 @@ func TestTheServerSendsFourBackupsAtOnce(t *testing.T) {
 		runningServer.backups <- struct{}{}
 	}
 	backupClient := login(t, address, nil, backupName, backupPassword)
-	backupClient.must(t, statusInvalid, []byte{operationBackup})
+	backupClient.must(t, statusInvalid, newBackupRequest)
 	// The connection stays open after the refusal.
 	<-runningServer.backups
 	backupReplies(t, backupClient)

@@ -130,6 +130,8 @@ type request struct {
 	value        []byte
 	flags        byte
 	version      uint64
+	backupID     []byte
+	offset       uint64
 	keys         [][]byte
 	after        []byte
 	limit        uint32
@@ -256,8 +258,12 @@ func decodeRequest(body []byte) (incomingRequest request, defined bool) {
 	case operationSetCompressionDictionary:
 		incomingRequest.number, incomingRequest.dictionary = frameFields.uint32(), frameFields.bytes()
 		defined = true
-	case operationListCredentials, operationSequence, operationHoldSnapshot, operationReleaseSnapshot, operationBackup:
+	case operationListCredentials, operationSequence, operationHoldSnapshot, operationReleaseSnapshot:
 		defined = true
+	case operationBackup:
+		incomingRequest.backupID, incomingRequest.offset = frameFields.bytes(), frameFields.uint64()
+		// A new backup starts at its first byte.
+		defined = len(incomingRequest.backupID) > 0 || incomingRequest.offset == 0
 	}
 	return incomingRequest, defined && frameFields.whole && len(frameFields.rest) == 0
 }

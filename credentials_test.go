@@ -322,8 +322,8 @@ func TestTheBackupCredentialSendsTheBackupAlone(t *testing.T) {
 	}
 	// The connection stays open after each refusal.
 	backupReplies(t, backup)
-	project.must(t, statusForbidden, []byte{operationBackup})
-	login(t, address, nil, adminName, adminPassword).must(t, statusForbidden, []byte{operationBackup})
+	project.must(t, statusForbidden, newBackupRequest)
+	login(t, address, nil, adminName, adminPassword).must(t, statusForbidden, newBackupRequest)
 	// The credential's password and name are its own.
 	for _, wrong := range [][]byte{helloFrame(backupName, adminPassword), helloFrame(backupName, ""), helloFrame(adminName, backupPassword),
 		helloFrame("one", backupPassword), helloFrame(backupName, "one password")} {

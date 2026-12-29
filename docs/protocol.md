@@ -204,14 +204,16 @@ The reply is Invalid when a name breaks the rule for names, and for operation 19
 
 ## Backup, Operation 20
 
-`diskey backup -from` sends this operation (see [Credentials](credentials.md) and [Network Backup](backup.md#network-backup)). The request ends at the operation's byte. The server answers it with a run of reply frames, each with the status OK and then the part of the backup that it carries in 1 byte:
+`diskey backup -from` sends this operation (see [Credentials](credentials.md) and [Network Backup](backup.md#network-backup)). The request holds, after the operation's byte, the backup's ID as a byte string and an offset in 8 bytes. A new backup has an empty ID and the offset 0. The server answers with a run of reply frames, each with the status OK and then the part that it carries in 1 byte:
 
 | Part | Name | The fields that follow |
 | --- | --- | --- |
-| 1 | File | The file's type in 1 byte and its number in 8 bytes. The types are 1, the tree, with the number 0, 2, a value file, and 3, a segment of the log. |
-| 2 | Data | The next bytes of the file that the last File reply named, to the end of the frame. |
-| 3 | End | The reply ends at the part's byte. The backup is complete. |
+| 1 | ID | The backup's ID, to the end of the frame. A client keeps it as it is. |
+| 2 | File | A file's type in 1 byte, its number in 8 bytes, and its size in 8 bytes. The types are 1, the tree, with the number 0, 2, a value file, and 3, a segment of the log. |
+| 3 | Data | The next bytes of the backup, to the end of the frame. |
 
-Each file's reply is followed by the Data replies that hold it, none for an empty file (see [Limits](limits.md)). The files are those of a [backup](backup.md#what-a-backup-is), and the client names them from their types and numbers as [File Formats and Recovery](format.md) states.
+One ID reply comes first, then a File reply for each file of a [backup](backup.md#what-a-backup-is), then the Data replies. The backup's bytes are those of the files in the order of their replies, and the Data replies carry them from the request's offset. A Data reply can hold bytes of several files (see [Limits](limits.md)). The reply with the last byte ends the run. The client names the files from their types and numbers as [File Formats and Recovery](format.md) states.
 
-A reply with another status than OK ends the run in place of the rest of the backup, and the client discards what it received. The status is Failed when the server cannot read its store, a damaged record included, and Invalid, before any File reply, when the server already sends as many backups as it can at once. The connection stays open after either. A connection that ends before the End reply leaves the backup incomplete.
+A request with an ID and an offset resumes that backup on any connection, after a restart of the server too. The server answers it with the same ID and File replies, and with the bytes from the offset. It refuses the request once a checkpoint has followed the one that the backup holds, and the client then starts a new backup. Each request's ID and the store's files are all that the server needs to send a backup.
+
+A reply with another status than OK ends the run in place of the rest of the backup. The status is Failed when the server cannot read its store, a damaged record included. It is Invalid, before any ID reply, when the backup cannot resume, when the offset is past its last byte, and when the server already sends as many backups as it can at once. The connection stays open after either.

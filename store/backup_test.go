@@ -225,6 +225,11 @@ func (observed observedFile) Read(to []byte) (int, error) {
 	return observed.file.Read(to)
 }
 
+func (observed observedFile) ReadAt(to []byte, offset int64) (int, error) {
+	observed.before("readat")
+	return observed.file.ReadAt(to, offset)
+}
+
 func (observed observedFile) Seek(offset int64, whence int) (int64, error) {
 	if whence == io.SeekEnd {
 		observed.before("seek-end")
@@ -493,22 +498,18 @@ func TestBackupWriterRefusesWhatABackupDoesNotHold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := backup.Add(SegmentFile, 0, strings.NewReader("")); err != nil {
+	if err := backup.Add(BackupFile{Kind: SegmentFile}, strings.NewReader("")); err != nil {
 		t.Fatal(err)
 	}
-	for name, add := range map[string]struct {
-		kind    byte
-		number  uint64
-		content io.Reader
-	}{
-		"no kind":               {0, 0, strings.NewReader("")},
-		"an unknown kind":       {SegmentFile + 1, 0, strings.NewReader("")},
-		"a second tree":         {TreeFile, 1, strings.NewReader("")},
-		"a segment past 32 bit": {SegmentFile, 1 << 32, strings.NewReader("")},
-		"a file twice":          {SegmentFile, 0, strings.NewReader("")},
-		"an early end":          {ValueFile, 1, &exactReader{strings.NewReader("ab"), 3}},
+	for name, held := range map[string]BackupFile{
+		"no type":               {},
+		"an unknown type":       {Kind: SegmentFile + 1},
+		"a second tree":         {Kind: TreeFile, Number: 1},
+		"a segment past 32 bit": {Kind: SegmentFile, Number: 1 << 32},
+		"a file twice":          {Kind: SegmentFile},
+		"an early end":          {Kind: ValueFile, Number: 1, Size: 1},
 	} {
-		if err := backup.Add(add.kind, add.number, add.content); err == nil {
+		if err := backup.Add(held, strings.NewReader("")); err == nil {
 			t.Errorf("%s: the writer took it", name)
 		}
 	}
