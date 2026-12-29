@@ -23,7 +23,7 @@ func valueFileNames(files map[string][]byte) (names []string) {
 }
 
 // TestMostlyDeadValueFilesGo writes large values, replaces most of them, and follows the value files
-// through the checkpoints, a backup, a copy of the checkpoint, and an open that finds a value file that the root leaves unnamed.
+// through the checkpoints, a backup, and an open that finds a value file that the root leaves unnamed.
 func TestMostlyDeadValueFilesGo(t *testing.T) {
 	memory := newMemoryFileSystem(nil)
 	store, err := openOn(memory, "d")
@@ -93,36 +93,6 @@ func TestMostlyDeadValueFilesGo(t *testing.T) {
 	}
 	defer restored.Close()
 	compareContents(restored, "the backup")
-
-	replicaFiles := newMemoryFileSystem(nil)
-	replica, err := openOn(replicaFiles, "r")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer replica.Close()
-	retention := store.Retain()
-	checkpointCopy, err := replica.BeginCheckpointCopy()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for size := int64(1); checkpointCopy.Size() < size; {
-		read, err := retention.ReadCheckpoint(checkpointCopy.Size(), 997)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := checkpointCopy.Append(read.Data); err != nil {
-			t.Fatal(err)
-		}
-		size = read.Size
-	}
-	retention.Release()
-	if err := checkpointCopy.Finish(); err != nil {
-		t.Fatal(err)
-	}
-	compareContents(replica, "the copy")
-	if _, err := verifyFiles(replicaFiles.volatile()); err != nil {
-		t.Fatal(err)
-	}
 
 	store.Close()
 	const unnamed = "00000000000000ff.val"

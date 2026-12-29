@@ -96,6 +96,7 @@ type memoryFileSystem struct {
 	stopped    bool
 	retried    []string
 	handles    int
+	keepsLogs  bool
 }
 
 func newMemoryFileSystem(files map[string][]byte) *memoryFileSystem {
@@ -259,6 +260,9 @@ func (memory *memoryFileSystem) Remove(name string) error {
 	}
 	if at == nil {
 		return os.ErrNotExist
+	}
+	if memory.keepsLogs && strings.HasSuffix(base, ".log") {
+		return nil
 	}
 	delete(memory.names, base)
 	memory.record(operation{action: actionRemove, inode: at.id, name: base})

@@ -325,13 +325,3 @@ func TestWorkloadOnMemFS(t *testing.T) {
 		}
 	}
 }
-
-// primaryOptions are the options of a workload's primary. An odd seed's primary retains the segments from its
-// checkpoint's on alone, so its replicas copy checkpoints.
-func primaryOptions(seed uint64) Options {
-	options := DefaultOptions
-	if seed%2 == 1 {
-		options.LogRetainBytes = 0
-	}
-	return options
-}

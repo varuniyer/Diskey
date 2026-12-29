@@ -28,12 +28,12 @@ func heldDeletions(deletedKeySet *deletedKeys) (held map[string]uint64, minimum 
 	return held, deletedKeySet.minimum
 }
 
-// deletionsInLog derives the table from the store's log with a list and a map, as a reader of the format
-// would: each delete takes its record's sequence number, the list keeps the newest deletedKeysCap, and each
-// dropped delete raises the minimum. It needs the log from segment 0 on, and complete is false without it.
+// deletionsInLog derives the table from the store's log with a list and a map, as a reader of the format would: each
+// delete takes its record's sequence number, the list keeps the newest deletedKeysCap, and each dropped delete
+// raises the minimum. complete is false without every segment from 0 on, which a checkpoint trims.
 func deletionsInLog(store *Store) (held map[string]uint64, minimum uint64, complete bool, err error) {
 	segments, err := logSegments(store.files, store.directory)
-	if err != nil || len(segments) == 0 || segments[0] != 0 {
+	if err != nil || len(segments) == 0 || segments[len(segments)-1] != uint32(len(segments)-1) {
 		return nil, 0, false, err
 	}
 	var list []deletion
@@ -230,39 +230,37 @@ func TestReplayRebuildsTheDeletedKeyTable(t *testing.T) {
 	}
 }
 
-// TestReplicaTablesEqualThePrimarys pulls into a replica through records and through a copy of a checkpoint,
-// and requires the replica's table to equal the primary's.
-func TestReplicaTablesEqualThePrimarys(t *testing.T) {
+// TestBackupTablesEqualTheSources backs a store up between checkpoints and requires each backup's table to equal
+// the source's.
+func TestBackupTablesEqualTheSources(t *testing.T) {
 	withDeletedKeysCap(t, 5)
-	primary, err := openOn(newMemoryFileSystem(nil), "p", Options{CacheBytes: 1 << 20, CheckpointBytes: 1 << 30})
+	memory := newMemoryFileSystem(nil)
+	source, err := openOn(memory, "p", Options{CacheBytes: 1 << 20, CheckpointBytes: 1 << 30})
 	if err != nil {
 		t.Fatal(err)
 	}
-	replica, err := openOn(newMemoryFileSystem(nil), "f")
-	if err != nil {
-		t.Fatal(err)
-	}
-	copies := checkpointCopies
 	for round := range 4 {
 		for i := range 4 {
-			putKeys(t, primary, fmt.Sprintf("k%d%d", round, i))
-			deleteKeys(t, primary, fmt.Sprintf("k%d%d", round, i/2))
+			putKeys(t, source, fmt.Sprintf("k%d%d", round, i))
+			deleteKeys(t, source, fmt.Sprintf("k%d%d", round, i/2))
 		}
 		if round == 1 {
-			if err := primary.Checkpoint(); err != nil {
+			if err := source.Checkpoint(); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := pull(primary, replica, 1<<20); err != nil {
+		destination := newMemoryFileSystem(nil)
+		if _, err := backupOn(memory, destination, "p", "b"); err != nil {
 			t.Fatal(err)
 		}
-		held, minimum := heldDeletions(replica.deleted)
-		if expected, expectedMinimum := heldDeletions(primary.deleted); !maps.Equal(held, expected) || minimum != expectedMinimum {
-			t.Fatalf("round %d: the replica's table holds %v with the minimum %d, and the primary's %v with %d", round, held, minimum, expected, expectedMinimum)
+		restored, err := openOn(destination, "b")
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if checkpointCopies == copies {
-		t.Fatal("no copy of a checkpoint ran")
+		held, minimum := heldDeletions(restored.deleted)
+		if expected, expectedMinimum := heldDeletions(source.deleted); !maps.Equal(held, expected) || minimum != expectedMinimum {
+			t.Fatalf("round %d: the backup's table holds %v with the minimum %d, and the source's %v with %d", round, held, minimum, expected, expectedMinimum)
+		}
 	}
 }
 
