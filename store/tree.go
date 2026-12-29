@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"reflect"
 	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
-	"unsafe"
 )
 
 // pageBytes is the size of a page of the tree's file. It is a variable so that a test can lower it.
@@ -208,7 +208,7 @@ func (pages *pager) node(number uint32) *treeNode {
 	for i, end := range ends {
 		node.entries[i].key, start = all[start:end], end
 	}
-	node.bytes = len(data) + len(all) + int(unsafe.Sizeof(entry{}))*len(ends)
+	node.bytes = len(data) + len(all) + int(reflect.TypeFor[entry]().Size())*len(ends)
 	pages.mutex.Lock()
 	defer pages.mutex.Unlock()
 	if _, found := pages.cache[number]; !found {
