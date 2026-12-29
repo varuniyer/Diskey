@@ -70,7 +70,7 @@ const defaultTimeout = time.Minute
 // buffer is released.
 const maxKeptFrameBytes = 64 << 10
 
-// A ServerError is a reply whose status is another one than OK or Refused, such as 9 from a replica.
+// A ServerError is a reply whose status is another one than OK or Refused.
 type ServerError struct {
 	Status byte
 	Text   string
@@ -599,7 +599,7 @@ func (c *Client) CountByLength(prefix []byte, length uint32) ([]Group, error) {
 	return c.grouped(prefix, groupingByLength, length)
 }
 
-// Sequence returns the sequence number of the state that the server holds now. A replica returns its own.
+// Sequence returns the sequence number of the state that the server holds now.
 func (c *Client) Sequence() (uint64, error) { return c.number([]byte{operationSequence}) }
 
 // HoldSnapshot keeps the server's present state for this connection and returns its sequence number. The connection's

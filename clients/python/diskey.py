@@ -90,7 +90,7 @@ class ReadSetChanged(Exception):
 
 
 class ServerError(Exception):
-    """A reply whose status is another one than OK or Refused, such as 9 from a replica."""
+    """A reply whose status is another one than OK or Refused."""
 
     status: int
 
@@ -339,7 +339,7 @@ class Client:
         return self._call(_count_body(prefix, 0, 0)).uint64()
 
     def sequence(self) -> int:
-        """Returns the sequence number of the state that the server holds now. A replica returns its own."""
+        """Returns the sequence number of the state that the server holds now."""
         return self._call(bytes([_SEQUENCE])).uint64()
 
     def hold_snapshot(self) -> int:
