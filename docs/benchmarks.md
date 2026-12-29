@@ -77,12 +77,12 @@ A server with 4 processors ran workloads A, B, C, D, and F at 64 threads, three 
 
 ### p99 Latency by GOMAXPROCS
 
-Diskey's one-processor runs of Network Key-Value Stores had a `GOMAXPROCS` of 4. Five more instances ran them with a `GOMAXPROCS` of 1, from the same commit and for five rounds each. The table shows the p99 at 64 threads in µs under each setting, as the median of its 25 rounds. Workloads A, B, C, D, and F give the p99 of reads, and workload E gives the p99 of scans.
+Diskey's one-processor runs of Network Key-Value Stores had a `GOMAXPROCS` of 4. Five more instances ran them with a `GOMAXPROCS` of 1, from the same commit and for five rounds each. The table shows the p99 at 64 threads in ms under each setting, as the median of its 25 rounds. Workloads A, B, C, D, and F give the p99 of reads, and workload E gives the p99 of scans.
 
 | GOMAXPROCS | A | B | C | D | E | F |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2,719 | 6,791 | 1,261 | 6,243 | 30,495 | 2,022 |
-| 4 | 1,075 | 2,669 | 12,183 | 1,420 | 25,295 | 1,565 |
+| 1 | 2.7 | 6.8 | 1.3 | 6.2 | 30.5 | 2.0 |
+| 4 | 1.1 | 2.7 | 12.2 | 1.4 | 25.3 | 1.6 |
 
 ## Larger Than Memory
 
