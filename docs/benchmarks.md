@@ -2,9 +2,9 @@
 
 ## Setup
 
-The runs of Network Key-Value Stores and In-Process Stores happened on 2026-12-27 CST, and every other run on 2026-12-25 and 2026-12-26 CST, with go-ycsb v1.0.3 on Fedora 45's kernel 7.3.9 with SELinux enforcing, in us-east-2. Each store kept its data on an ext4 file system on a 30 GB gp3 volume. The runs of Network Key-Value Stores and In-Process Stores loaded 500,000 records of 1 KB through 64 threads, and every rate in this page is in operations per second. Each later section states its own machines. The separate load generators of those sections ran in us-east-2c with their servers.
+The runs of Network Key-Value Stores and Larger Than Memory happened on 2026-12-28 CST, the runs of In-Process Stores on 2026-12-27 CST, and every other run on 2026-12-25 and 2026-12-26 CST, with go-ycsb v1.0.3 on Fedora 45's kernel 7.3.9 with SELinux enforcing, in us-east-2. Each store kept its data on an ext4 file system on a 30 GB gp3 volume. The runs of Network Key-Value Stores and In-Process Stores loaded 500,000 records of 1 KB through 64 threads, and every rate in this page is in operations per second. Each later section states its own machines. The separate load generators of those sections ran in us-east-2c with their servers.
 
-The runs of Network Key-Value Stores, its four-processor runs included, and of In-Process Stores built Diskey from commit `1fb02a7`, and every other Diskey server was built from commit `58b67f1`, all with Go 1.27.5.
+The runs of Network Key-Value Stores, its four-processor runs included, and of Larger Than Memory built Diskey from commit `18644fd`. Diskey's one-processor runs and its larger-than-memory runs had a `GOMAXPROCS` of at least 4 (see [Server](server.md)). The runs of In-Process Stores built Diskey from commit `1fb02a7`, and every other Diskey server was built from commit `58b67f1`. Every build used Go 1.27.5.
 
 The tables of Network Key-Value Stores and In-Process Stores come from runs in which the store and go-ycsb shared one instance.
 
@@ -30,32 +30,32 @@ Each store started with a fresh load on each instance. The one-processor runs to
 
 | Store | A | B | C | D | F |
 | --- | --- | --- | --- | --- | --- |
-| Diskey | 269 ± 1 | 2,576 ± 8 | 58,208 ± 1,274 | 2,567 ± 24 | 400 ± 3 |
-| etcd | 1,032 ± 5 | 4,674 ± 47 | 8,212 ± 105 | 4,723 ± 38 | 1,443 ± 7 |
-| Valkey | 726 ± 14 | 6,595 ± 18 | 59,244 ± 899 | 6,552 ± 28 | 1,091 ± 14 |
-| PostgreSQL | 1,900 ± 12 | 12,393 ± 210 | 42,706 ± 570 | 13,385 ± 77 | 2,904 ± 12 |
+| Diskey | 269 ± 1 | 2,565 ± 19 | 57,994 ± 892 | 2,578 ± 25 | 401 ± 1 |
+| etcd | 1,024 ± 5 | 4,613 ± 40 | 8,039 ± 86 | 4,669 ± 28 | 1,435 ± 7 |
+| Valkey | 713 ± 11 | 6,540 ± 43 | 57,948 ± 533 | 6,578 ± 40 | 1,098 ± 3 |
+| PostgreSQL | 1,920 ± 22 | 12,420 ± 107 | 41,769 ± 222 | 13,400 ± 41 | 2,897 ± 18 |
 
-Workload E reached 1,878 ± 15 for Diskey, 40 ± 3 for etcd, and 4,451 ± 105 for PostgreSQL.
+Workload E reached 1,881 ± 13 for Diskey, 38 ± 1 for etcd, and 4,323 ± 132 for PostgreSQL.
 
 ### 64 Threads
 
 | Store | A | B | C | D | F |
 | --- | --- | --- | --- | --- | --- |
-| Diskey | 13,368 ± 199 | 32,529 ± 1,505 | 118,167 ± 4,245 | 67,869 ± 1,627 | 18,884 ± 167 |
-| etcd | 3,467 ± 77 | 7,099 ± 167 | 13,159 ± 212 | 7,207 ± 144 | 4,392 ± 111 |
-| Valkey | 12,380 ± 115 | 17,034 ± 156 | 154,532 ± 1,761 | 16,946 ± 56 | 13,380 ± 195 |
-| PostgreSQL | 16,026 ± 306 | 24,764 ± 747 | 26,788 ± 476 | 26,242 ± 549 | 20,143 ± 881 |
+| Diskey | 14,395 ± 89 | 73,585 ± 1,375 | 113,736 ± 2,352 | 83,251 ± 1,044 | 20,058 ± 189 |
+| etcd | 3,487 ± 57 | 6,913 ± 113 | 12,822 ± 232 | 7,008 ± 99 | 4,284 ± 98 |
+| Valkey | 12,527 ± 193 | 17,081 ± 62 | 152,024 ± 1,700 | 16,850 ± 70 | 13,395 ± 127 |
+| PostgreSQL | 15,627 ± 251 | 24,043 ± 594 | 26,172 ± 428 | 25,433 ± 710 | 19,494 ± 766 |
 
-Workload E reached 4,486 ± 63 for Diskey, 46 ± 3 for etcd, and 5,498 ± 169 for PostgreSQL.
+Workload E reached 9,824 ± 72 for Diskey, 44 ± 2 for etcd, and 5,331 ± 101 for PostgreSQL.
 
 ### Load Speed
 
 | Store | Inserts per second |
 | --- | --- |
-| Diskey | 7,508 ± 57 |
-| etcd | 2,534 ± 74 |
-| Valkey | 10,397 ± 54 |
-| PostgreSQL | 15,251 ± 720 |
+| Diskey | 7,543 ± 63 |
+| etcd | 2,488 ± 22 |
+| Valkey | 10,460 ± 200 |
+| PostgreSQL | 14,618 ± 678 |
 
 ### Four Processors
 
@@ -63,17 +63,33 @@ A server with 4 processors ran workloads A, B, C, D, and F at 64 threads, three 
 
 | Store | A | B | C | D | F |
 | --- | --- | --- | --- | --- | --- |
-| Diskey | 14,726 ± 79 | 117,252 ± 1,041 | 318,276 ± 3,575 | 126,674 ± 1,461 | 21,394 ± 130 |
-| etcd | 10,014 ± 55 | 14,620 ± 167 | 32,740 ± 680 | 14,690 ± 179 | 10,392 ± 70 |
-| Valkey | 13,965 ± 185 | 18,685 ± 49 | 156,885 ± 1,426 | 18,654 ± 50 | 15,112 ± 301 |
-| PostgreSQL | 20,353 ± 23 | 108,775 ± 4,098 | 119,126 ± 2,477 | 116,047 ± 1,764 | 14,504 ± 219 |
+| Diskey | 14,633 ± 103 | 116,272 ± 2,306 | 337,493 ± 4,557 | 127,000 ± 1,405 | 21,399 ± 166 |
+| etcd | 9,956 ± 79 | 14,530 ± 231 | 32,503 ± 819 | 14,475 ± 251 | 10,301 ± 72 |
+| Valkey | 14,367 ± 261 | 18,755 ± 52 | 155,231 ± 2,537 | 18,689 ± 106 | 15,621 ± 254 |
+| PostgreSQL | 20,281 ± 107 | 109,922 ± 2,312 | 119,318 ± 1,425 | 115,205 ± 1,751 | 14,582 ± 274 |
 
 | Store | A | B | C | D | F |
 | --- | --- | --- | --- | --- | --- |
-| Diskey | 2% | 27% | 71% | 27% | 3% |
-| etcd | 7% | 12% | 31% | 12% | 7% |
+| Diskey | 2% | 26% | 70% | 26% | 3% |
+| etcd | 7% | 13% | 31% | 13% | 7% |
 | Valkey | 2% | 2% | 49% | 2% | 2% |
-| PostgreSQL | 6% | 52% | 55% | 53% | 5% |
+| PostgreSQL | 6% | 51% | 54% | 52% | 5% |
+
+## Larger Than Memory
+
+Diskey and PostgreSQL each held 10,000,000 records of 1 KB, about 10 GB, under the one-processor limits of Network Key-Value Stores, so most of the records stayed out of memory. The records exceed etcd's 8 GiB backend quota, and Valkey keeps its data in memory, so both are left out. Each of five instances was an m9g.xlarge with a 60 GB gp3 volume. Each store took a fresh load and then ran workloads A, B, C, F, and E in turn at 64 threads, three 30-second rounds each. go-ycsb chose the records uniformly. The server settings are those of Network Key-Value Stores, and Diskey keeps its default node cache.
+
+| Store | A | B | C | E | F |
+| --- | --- | --- | --- | --- | --- |
+| Diskey | 5,114 ± 29 | 3,213 ± 39 | 3,278 ± 111 | 325 ± 12 | 3,787 ± 85 |
+| PostgreSQL | 1,921 ± 37 | 2,126 ± 71 | 2,638 ± 53 | 56 ± 2 | 2,910 ± 93 |
+
+The load ran through 64 threads.
+
+| Store | Inserts per second |
+| --- | --- |
+| Diskey | 7,490 ± 117 |
+| PostgreSQL | 12,731 ± 108 |
 
 ## In-Process Stores
 
@@ -119,12 +135,12 @@ Badger's rates fell across the five rounds at 64 threads. Its workload C rate fe
 
 ### Diskey In-Process and over TLS
 
-The in-process row runs the store and go-ycsb together on one processor. The TLS row gives the server one processor and runs go-ycsb on three others of the same instance.
+The in-process row runs the store and go-ycsb together on one processor. The TLS row gives the server one processor, on which it runs with a `GOMAXPROCS` of 4, and runs go-ycsb on three others of the same instance.
 
 | Path | A | B | C | D | E | F |
 | --- | --- | --- | --- | --- | --- | --- |
 | In-process | 13,861 ± 153 | 48,238 ± 1,565 | 180,714 ± 9,563 | 64,956 ± 4,719 | 5,638 ± 103 | 20,296 ± 357 |
-| Over TLS | 13,368 ± 199 | 32,529 ± 1,505 | 118,167 ± 4,245 | 67,869 ± 1,627 | 4,486 ± 63 | 18,884 ± 167 |
+| Over TLS | 14,395 ± 89 | 73,585 ± 1,375 | 113,736 ± 2,352 | 83,251 ± 1,044 | 9,824 ± 72 | 20,058 ± 189 |
 
 ## Syncs per Acknowledged Update
 
@@ -248,6 +264,6 @@ Separate runs without those two settings counted errors from two sources.
 
 The `benchmark` command in `benchmark/cmd/benchmark` starts the instances and runs each plan, and `go -C benchmark run ./cmd/benchmark ec2` creates and removes its EC2 resources. The command reads the subnet of the instances from `SUBNET` and the lifetime of each instance from `LIFETIME_MINUTES`. Each instance clones this repository from GitHub, so GitHub must hold the commit that the command names.
 
-For the tables of Network Key-Value Stores and In-Process Stores, `ec2 server COMMIT 127.0.0.1 TYPE NAME INDEX loopback DESIGN` starts an instance that runs `benchmark loopback INDEX DESIGN` in a systemd unit, where DESIGN is `one-processor`, which also runs the in-process stores, or `four-processor` or `larger-than-memory`, which loads 10,000,000 records into Diskey and PostgreSQL alone and takes `SERVER_VOLUME_GB=60` for a larger volume. Each result line reaches the instance's console, and the line `YB The loopback run of instance INDEX is done.` ends the run. One `one-processor` instance ran for about 5 hours, and one `four-processor` instance for about 35 minutes.
+For the tables of Network Key-Value Stores and In-Process Stores, `ec2 server COMMIT 127.0.0.1 TYPE NAME INDEX loopback DESIGN` starts an instance that runs `benchmark loopback INDEX DESIGN` in a systemd unit, where DESIGN is `one-processor`, which also runs the in-process stores, or `four-processor` or `larger-than-memory`. A `larger-than-memory` instance takes `SERVER_VOLUME_GB=60`. Each result line reaches the instance's console, and the line `YB The loopback run of instance INDEX is done.` ends the run. One `one-processor` instance ran for about 5 hours, and one `four-processor` instance for about 35 minutes.
 
 `benchmark/results/ycsb.csv`, `benchmark/results/extended.csv`, and `benchmark/results/readbuffers.csv` summarize the console results. The go-ycsb bindings are in `benchmark/ycsb`, and `benchmark/go-ycsb.patch` and `benchmark/go-ycsb-sql.patch` hold the changes to go-ycsb that the runs used (see [Layout](layout.md)). The server and its protocol are documented in [Protocol](protocol.md) and [Credentials](credentials.md).

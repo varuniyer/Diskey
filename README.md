@@ -4,7 +4,7 @@
 
 Diskey is a key-value store written in Go. It keeps its keys and values in a B+tree on disk behind a write-ahead log, and its code imports Go's standard library alone. A server puts the store on a network for several projects, each with a credential that reaches only its own keys, and a Go client and a Python client speak to it. Beyond get, put, and delete, it offers range scan and range delete, scans without values, counts of keys and counts grouped by a delimiter or a length, multi-key writes that apply together, put and delete that return the previous value, add in the batch, conditions on a key's version, its value, or a range, put with a time to live, a request for the last sequence number, and reads from a held snapshot. It can serve Prometheus metrics.
 
-The server compresses values of 256 bytes or more with deflate by default. A client's read set commits a transaction's writes only while every read still holds. The tests check that an acknowledged commit survives a power cut, on a model of the disk and on ext4 and XFS. Its memory holds a node cache and the changes since the last checkpoint.
+The server compresses values of 256 bytes or more with deflate by default. A client's read set commits a transaction's writes only while every read still holds. Diskey runs as one server on one machine, and a backup over the network copies its store to another machine. The tests check that an acknowledged commit survives a power cut, on a model of the disk and on ext4 and XFS. Its memory holds a node cache and the changes since the last checkpoint.
 
 ## Quickstart
 
@@ -113,12 +113,21 @@ go-ycsb ran workloads A to F with 64 threads over 500,000 records of 1 KB agains
 
 | Store | A | B | C | D | F |
 | --- | --- | --- | --- | --- | --- |
-| Diskey | 13,368 ± 199 | 32,529 ± 1,505 | 118,167 ± 4,245 | 67,869 ± 1,627 | 18,884 ± 167 |
-| etcd | 3,467 ± 77 | 7,099 ± 167 | 13,159 ± 212 | 7,207 ± 144 | 4,392 ± 111 |
-| Valkey | 12,380 ± 115 | 17,034 ± 156 | 154,532 ± 1,761 | 16,946 ± 56 | 13,380 ± 195 |
-| PostgreSQL | 16,026 ± 306 | 24,764 ± 747 | 26,788 ± 476 | 26,242 ± 549 | 20,143 ± 881 |
+| Diskey | 14,395 ± 89 | 73,585 ± 1,375 | 113,736 ± 2,352 | 83,251 ± 1,044 | 20,058 ± 189 |
+| etcd | 3,487 ± 57 | 6,913 ± 113 | 12,822 ± 232 | 7,008 ± 99 | 4,284 ± 98 |
+| Valkey | 12,527 ± 193 | 17,081 ± 62 | 152,024 ± 1,700 | 16,850 ± 70 | 13,395 ± 127 |
+| PostgreSQL | 15,627 ± 251 | 24,043 ± 594 | 26,172 ± 428 | 25,433 ± 710 | 19,494 ± 766 |
 
-Workload E, the scan workload, reached 4,486 ± 63 for Diskey, 46 ± 3 for etcd, and 5,498 ± 169 for PostgreSQL, and go-ycsb's Redis binding returns an error for scans. At 64 threads PostgreSQL's rate was the highest of the four on workloads A, E, and F, Diskey's on workloads B and D, and Valkey's on workload C. At one thread Diskey's rate was the lowest of the four on workloads A, B, D, and F, where each of its writes waits for two syncs and a 2-millisecond group-commit window. The benchmark page holds the 1-thread and 64-thread runs, the in-process stores, which include SQLite, the four-processor runs, and the bytes that each extended operation saves (see [Benchmarks](docs/benchmarks.md)).
+Workload E, the scan workload, reached 9,824 ± 72 for Diskey, 44 ± 2 for etcd, and 5,331 ± 101 for PostgreSQL, and go-ycsb's Redis binding returns an error for scans. At 64 threads PostgreSQL's rate was the highest of the four on workload A, Diskey's on workloads B, D, and E, and Valkey's on workload C, and Diskey's and PostgreSQL's rates on workload F were within one standard deviation of each other. At one thread Diskey's rate was the lowest of the four on workloads A, B, D, and F, where each of its writes waits for two syncs and a 2-millisecond group-commit window.
+
+With 10,000,000 records, about 10 GB, under the same limits, Diskey and PostgreSQL ran workloads A, B, C, F, and E with uniformly chosen records.
+
+| Store | A | B | C | E | F |
+| --- | --- | --- | --- | --- | --- |
+| Diskey | 5,114 ± 29 | 3,213 ± 39 | 3,278 ± 111 | 325 ± 12 | 3,787 ± 85 |
+| PostgreSQL | 1,921 ± 37 | 2,126 ± 71 | 2,638 ± 53 | 56 ± 2 | 2,910 ± 93 |
+
+The benchmark page holds the 1-thread and 64-thread runs, the load speeds, the in-process stores, which include SQLite, the four-processor runs, and the bytes that each extended operation saves (see [Benchmarks](docs/benchmarks.md)).
 
 ## Documentation
 

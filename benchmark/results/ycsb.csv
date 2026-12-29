@@ -1,50 +1,50 @@
 group,store,workload,threads,mean_ops_per_s,sample_stdev,lowest_instance,highest_instance
-network,diskey,A,1,269,1,268,270
-network,diskey,B,1,2576,8,2563,2584
-network,diskey,C,1,58208,1274,56244,59303
-network,diskey,D,1,2567,24,2532,2594
-network,diskey,E,1,1878,15,1862,1892
-network,diskey,F,1,400,3,397,403
-network,diskey,A,64,13368,199,13180,13681
-network,diskey,B,64,32529,1505,30848,34176
-network,diskey,C,64,118167,4245,111043,121841
-network,diskey,D,64,67869,1627,65294,69679
-network,diskey,E,64,4486,63,4389,4548
-network,diskey,F,64,18884,167,18621,19038
-network,etcd,A,1,1032,5,1025,1037
-network,etcd,B,1,4674,47,4593,4709
-network,etcd,C,1,8212,105,8036,8306
-network,etcd,D,1,4723,38,4660,4753
-network,etcd,E,1,40,3,37,43
-network,etcd,F,1,1443,7,1433,1448
-network,etcd,A,64,3467,77,3349,3548
-network,etcd,B,64,7099,167,6838,7255
-network,etcd,C,64,13159,212,12844,13332
-network,etcd,D,64,7207,144,6985,7341
-network,etcd,E,64,46,3,43,49
-network,etcd,F,64,4392,111,4214,4498
-network,Valkey,A,1,726,14,710,738
-network,Valkey,B,1,6595,18,6583,6626
-network,Valkey,C,1,59244,899,58062,60102
-network,Valkey,D,1,6552,28,6514,6589
-network,Valkey,F,1,1091,14,1065,1098
-network,Valkey,A,64,12380,115,12175,12442
-network,Valkey,B,64,17034,156,16782,17196
-network,Valkey,C,64,154532,1761,151507,155827
-network,Valkey,D,64,16946,56,16889,17033
-network,Valkey,F,64,13380,195,13228,13615
-network,PostgreSQL,A,1,1900,12,1892,1921
-network,PostgreSQL,B,1,12393,210,12018,12501
-network,PostgreSQL,C,1,42706,570,41875,43206
-network,PostgreSQL,D,1,13385,77,13317,13512
-network,PostgreSQL,E,1,4451,105,4293,4588
-network,PostgreSQL,F,1,2904,12,2891,2918
-network,PostgreSQL,A,64,16026,306,15524,16257
-network,PostgreSQL,B,64,24764,747,23468,25317
-network,PostgreSQL,C,64,26788,476,25974,27134
-network,PostgreSQL,D,64,26242,549,25315,26663
-network,PostgreSQL,E,64,5498,169,5243,5665
-network,PostgreSQL,F,64,20143,881,18658,20855
+network,diskey,A,1,269,1,267,270
+network,diskey,B,1,2565,19,2551,2598
+network,diskey,C,1,57994,892,56735,59186
+network,diskey,D,1,2578,25,2548,2608
+network,diskey,E,1,1881,13,1869,1902
+network,diskey,F,1,401,1,400,402
+network,diskey,A,64,14395,89,14281,14511
+network,diskey,B,64,73585,1375,72392,75941
+network,diskey,C,64,113736,2352,111168,117275
+network,diskey,D,64,83251,1044,82486,85007
+network,diskey,E,64,9824,72,9720,9911
+network,diskey,F,64,20058,189,19827,20309
+network,etcd,A,1,1024,5,1021,1034
+network,etcd,B,1,4613,40,4562,4669
+network,etcd,C,1,8039,86,7936,8173
+network,etcd,D,1,4669,28,4640,4705
+network,etcd,E,1,38,1,37,40
+network,etcd,F,1,1435,7,1428,1444
+network,etcd,A,64,3487,57,3427,3564
+network,etcd,B,64,6913,113,6777,7051
+network,etcd,C,64,12822,232,12543,13154
+network,etcd,D,64,7008,99,6881,7143
+network,etcd,E,64,44,2,42,45
+network,etcd,F,64,4284,98,4112,4354
+network,Valkey,A,1,713,11,706,734
+network,Valkey,B,1,6540,43,6503,6610
+network,Valkey,C,1,57948,533,57210,58555
+network,Valkey,D,1,6578,40,6542,6634
+network,Valkey,F,1,1098,3,1094,1103
+network,Valkey,A,64,12527,193,12257,12757
+network,Valkey,B,64,17081,62,17001,17145
+network,Valkey,C,64,152024,1700,150310,153965
+network,Valkey,D,64,16850,70,16734,16904
+network,Valkey,F,64,13395,127,13238,13528
+network,PostgreSQL,A,1,1920,22,1895,1948
+network,PostgreSQL,B,1,12420,107,12325,12556
+network,PostgreSQL,C,1,41769,222,41454,42012
+network,PostgreSQL,D,1,13400,41,13362,13450
+network,PostgreSQL,E,1,4323,132,4110,4458
+network,PostgreSQL,F,1,2897,18,2874,2913
+network,PostgreSQL,A,64,15627,251,15281,15886
+network,PostgreSQL,B,64,24043,594,23181,24589
+network,PostgreSQL,C,64,26172,428,25699,26643
+network,PostgreSQL,D,64,25433,710,24333,26116
+network,PostgreSQL,E,64,5331,101,5226,5463
+network,PostgreSQL,F,64,19494,766,18275,20253
 in-process,diskey,A,1,269,1,268,270
 in-process,diskey,B,1,2639,21,2620,2670
 in-process,diskey,C,1,188823,6460,178252,194866
@@ -105,23 +105,33 @@ in-process,SQLite,C,64,67644,1960,64958,69779
 in-process,SQLite,D,64,19234,33,19189,19278
 in-process,SQLite,E,64,3152,112,3001,3283
 in-process,SQLite,F,64,3010,5,3004,3016
-four-processor server,diskey,A,64,14726,79,14628,14846
-four-processor server,diskey,B,64,117252,1041,115763,118412
-four-processor server,diskey,C,64,318276,3575,314062,322735
-four-processor server,diskey,D,64,126674,1461,124206,127720
-four-processor server,diskey,F,64,21394,130,21243,21570
-four-processor server,etcd,A,64,10014,55,9947,10084
-four-processor server,etcd,B,64,14620,167,14423,14859
-four-processor server,etcd,C,64,32740,680,31597,33286
-four-processor server,etcd,D,64,14690,179,14379,14825
-four-processor server,etcd,F,64,10392,70,10281,10453
-four-processor server,Valkey,A,64,13965,185,13663,14145
-four-processor server,Valkey,B,64,18685,49,18629,18738
-four-processor server,Valkey,C,64,156885,1426,155248,158378
-four-processor server,Valkey,D,64,18654,50,18578,18708
-four-processor server,Valkey,F,64,15112,301,14831,15494
-four-processor server,PostgreSQL,A,64,20353,23,20322,20377
-four-processor server,PostgreSQL,B,64,108775,4098,101553,111315
-four-processor server,PostgreSQL,C,64,119126,2477,114826,120843
-four-processor server,PostgreSQL,D,64,116047,1764,113049,117481
-four-processor server,PostgreSQL,F,64,14504,219,14299,14873
+four-processor server,diskey,A,64,14633,103,14517,14752
+four-processor server,diskey,B,64,116272,2306,113888,119508
+four-processor server,diskey,C,64,337493,4557,331340,342062
+four-processor server,diskey,D,64,127000,1405,125570,128825
+four-processor server,diskey,F,64,21399,166,21168,21571
+four-processor server,etcd,A,64,9956,79,9824,10034
+four-processor server,etcd,B,64,14530,231,14190,14730
+four-processor server,etcd,C,64,32503,819,31203,33359
+four-processor server,etcd,D,64,14475,251,14072,14660
+four-processor server,etcd,F,64,10301,72,10181,10367
+four-processor server,Valkey,A,64,14367,261,14128,14738
+four-processor server,Valkey,B,64,18755,52,18667,18793
+four-processor server,Valkey,C,64,155231,2537,151472,158614
+four-processor server,Valkey,D,64,18689,106,18504,18778
+four-processor server,Valkey,F,64,15621,254,15178,15814
+four-processor server,PostgreSQL,A,64,20281,107,20096,20360
+four-processor server,PostgreSQL,B,64,109922,2312,106611,111993
+four-processor server,PostgreSQL,C,64,119318,1425,118046,121451
+four-processor server,PostgreSQL,D,64,115205,1751,113205,117356
+four-processor server,PostgreSQL,F,64,14582,274,14368,14900
+larger-than-memory,diskey,A,64,5114,29,5080,5156
+larger-than-memory,diskey,B,64,3213,39,3169,3266
+larger-than-memory,diskey,C,64,3278,111,3095,3392
+larger-than-memory,diskey,E,64,325,12,311,338
+larger-than-memory,diskey,F,64,3787,85,3686,3917
+larger-than-memory,PostgreSQL,A,64,1921,37,1891,1981
+larger-than-memory,PostgreSQL,B,64,2126,71,2047,2208
+larger-than-memory,PostgreSQL,C,64,2638,53,2561,2698
+larger-than-memory,PostgreSQL,E,64,56,2,54,58
+larger-than-memory,PostgreSQL,F,64,2910,93,2820,3051
