@@ -75,6 +75,15 @@ A server with 4 processors ran workloads A, B, C, D, and F at 64 threads, three 
 | Valkey | 2% | 2% | 49% | 2% | 2% |
 | PostgreSQL | 6% | 51% | 54% | 52% | 5% |
 
+### p99 Latency by GOMAXPROCS
+
+Diskey's one-processor runs of Network Key-Value Stores had a `GOMAXPROCS` of 4. Five more instances ran them with a `GOMAXPROCS` of 1, from the same commit and for five rounds each. The table shows the p99 at 64 threads in µs under each setting, as the median of its 25 rounds. Workloads A, B, C, D, and F give the p99 of reads, and workload E gives the p99 of scans.
+
+| GOMAXPROCS | A | B | C | D | E | F |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2,719 | 6,791 | 1,261 | 6,243 | 30,495 | 2,022 |
+| 4 | 1,075 | 2,669 | 12,183 | 1,420 | 25,295 | 1,565 |
+
 ## Larger Than Memory
 
 Diskey and PostgreSQL each held 10,000,000 records of 1 KB, about 10 GB, under the one-processor limits of Network Key-Value Stores, so most of the records stayed out of memory. The records exceed etcd's 8 GiB backend quota, and Valkey keeps its data in memory, so both are left out. Each of five instances was an m9g.xlarge with a 60 GB gp3 volume. Each store took a fresh load and then ran workloads A, B, C, F, and E in turn at 64 threads, three 30-second rounds each. go-ycsb chose the records uniformly. The server settings are those of Network Key-Value Stores, and Diskey keeps its default node cache.
