@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/varuniyer/diskey/store"
 )
@@ -18,7 +19,7 @@ func backupOfPrimary(t *testing.T, address string) (to string) {
 	if err := os.Mkdir(to, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	summary, err := backupFrom(ctx, address, replicationPassword, "", to)
 	if err != nil {
