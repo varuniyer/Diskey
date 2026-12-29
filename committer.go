@@ -7,8 +7,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/varuniyer/diskey/caps"
-	"github.com/varuniyer/diskey/store"
+	"github.com/varuniyer/Diskey/caps"
+	"github.com/varuniyer/Diskey/store"
 )
 
 // groupBytes is the size of collected requests at which the committer stops collecting for one commit.

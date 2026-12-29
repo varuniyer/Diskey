@@ -15,8 +15,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/varuniyer/diskey/caps"
-	"github.com/varuniyer/diskey/client"
+	"github.com/varuniyer/Diskey/caps"
+	"github.com/varuniyer/Diskey/client"
 )
 
 func inRange(key, start, end string) bool { return start <= key && (end == "" || key < end) }

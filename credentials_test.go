@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/varuniyer/diskey/store"
+	"github.com/varuniyer/Diskey/store"
 )
 
 // attempt sends a first frame on a new connection and returns the reply.

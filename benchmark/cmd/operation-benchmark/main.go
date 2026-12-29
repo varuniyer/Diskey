@@ -22,7 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/varuniyer/diskey/client"
+	"github.com/varuniyer/Diskey/client"
 )
 
 var tenants = 100

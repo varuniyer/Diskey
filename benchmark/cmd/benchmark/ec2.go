@@ -82,7 +82,7 @@ func manageInstances(arguments []string) {
 			{"shutdown", "-h", "+" + required("LIFETIME_MINUTES", "the minutes after which each instance powers off")},
 			{"echo", "YB init"},
 			{"dnf", "-y", "-q", "install", "git-core", "golang"},
-			{"git", "clone", "-q", "https://github.com/varuniyer/diskey", repositoryPath},
+			{"git", "clone", "-q", "https://github.com/varuniyer/Diskey", repositoryPath},
 			{"git", "-C", repositoryPath, "checkout", "-q", commit},
 			append([]string{"env", "HOME=/root", "GOTOOLCHAIN=auto", "go", "-C", repositoryPath + "/benchmark", "run", "./cmd/benchmark", "prepare-instance"}, startArguments...),
 		} {

@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/varuniyer/diskey/store"
+	"github.com/varuniyer/Diskey/store"
 )
 
 // A backup request names a backup by its ID, which is empty for a new one, and states the offset to send from.

@@ -12,7 +12,7 @@ import (
 	"github.com/pingcap/go-ycsb/pkg/util"
 	"github.com/pingcap/go-ycsb/pkg/ycsb"
 
-	"github.com/varuniyer/diskey/benchmark/ycsb/rows"
+	"github.com/varuniyer/Diskey/benchmark/ycsb/rows"
 )
 
 type database struct {

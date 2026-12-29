@@ -7,7 +7,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/varuniyer/diskey/client"
+	"github.com/varuniyer/Diskey/client"
 )
 
 func main() {

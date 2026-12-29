@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/varuniyer/diskey/benchmark/internal/testserver"
+	"github.com/varuniyer/Diskey/benchmark/internal/testserver"
 )
 
 func TestUpperBound(t *testing.T) {

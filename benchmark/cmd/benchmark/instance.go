@@ -164,7 +164,7 @@ func prepareInstance(arguments []string) {
 	must("git", "-C", "src-ycsb", "checkout", "-q", "f030f9942393a8febbf4365c2d582711723159f5")
 	must("git", "-C", "src-ycsb", "apply", repositoryPath+"/benchmark/go-ycsb.patch", repositoryPath+"/benchmark/go-ycsb-sql.patch")
 	must("cp", "-r", "src-ycsb/workloads", workloads)
-	runIn("src-ycsb", "go", "mod", "edit", "-require=github.com/varuniyer/diskey/benchmark@v0.0.0", "-replace=github.com/varuniyer/diskey/benchmark="+repositoryPath+"/benchmark", "-require=github.com/varuniyer/diskey@v0.0.0", "-replace=github.com/varuniyer/diskey="+repositoryPath)
+	runIn("src-ycsb", "go", "mod", "edit", "-require=github.com/varuniyer/Diskey/benchmark@v0.0.0", "-replace=github.com/varuniyer/Diskey/benchmark="+repositoryPath+"/benchmark", "-require=github.com/varuniyer/Diskey@v0.0.0", "-replace=github.com/varuniyer/Diskey="+repositoryPath)
 	// The SQLite binding links the system's library, so go-ycsb alone builds with cgo.
 	runIn("src-ycsb", "env", "CGO_ENABLED=1", "go", "build", "-tags", "libsqlite3", "-o", bench+"/bin/", "./cmd/go-ycsb")
 	runIn(repositoryPath+"/benchmark", "go", "build", "-o", bench+"/bin/", "./cmd/benchmark", "./cmd/server-control-endpoint", "./cmd/operation-benchmark", "./cmd/create-project-credential")

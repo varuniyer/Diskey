@@ -5,10 +5,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/varuniyer/diskey/client"
+	"github.com/varuniyer/Diskey/client"
 )
 
-// The tests of the clients run each scenario against the Go client in github.com/varuniyer/diskey/client and against the Python client,
+// The tests of the clients run each scenario against the Go client in github.com/varuniyer/Diskey/client and against the Python client,
 // which clients/python/runner.py runs under the interpreter that DISKEY_PYTHON names.
 
 // A scanCall is one call of Scan, whose prefix is from, or of ScanRange, whose start is from.

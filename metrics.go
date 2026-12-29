@@ -8,7 +8,7 @@ import (
 	runtimemetrics "runtime/metrics"
 	"sync/atomic"
 
-	"github.com/varuniyer/diskey/store"
+	"github.com/varuniyer/Diskey/store"
 )
 
 // operationNames are the label values of the requests' operations.

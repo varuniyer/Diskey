@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/varuniyer/diskey/store"
+	"github.com/varuniyer/Diskey/store"
 )
 
 // compressingStore opens a store in a new directory whose commits compress values of 256 bytes and more, and returns it with the directory.

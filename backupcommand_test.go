@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/varuniyer/diskey/store"
+	"github.com/varuniyer/Diskey/store"
 )
 
 var summaryLine = regexp.MustCompile(`^sequence (\d+), (\d+) keys, (\d+) bytes, sha256 ([0-9a-f]{64})\n$`)

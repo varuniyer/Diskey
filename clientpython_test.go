@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/varuniyer/diskey/client"
+	"github.com/varuniyer/Diskey/client"
 )
 
 // The types below are the lines that clients/python/runner.py reads and writes.

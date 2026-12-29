@@ -1,4 +1,4 @@
-module github.com/varuniyer/diskey
+module github.com/varuniyer/Diskey
 
 go 1.27
 

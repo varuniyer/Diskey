@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/varuniyer/diskey/store"
+	"github.com/varuniyer/Diskey/store"
 )
 
 const backupPassword = "the backup password"

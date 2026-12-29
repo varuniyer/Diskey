@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/varuniyer/diskey/caps"
-	"github.com/varuniyer/diskey/client"
+	"github.com/varuniyer/Diskey/caps"
+	"github.com/varuniyer/Diskey/client"
 )
 
 // A clientFixture is a server with the projects one and two, and a connection that is logged in as one.

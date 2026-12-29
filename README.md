@@ -20,7 +20,7 @@ You need Go, Python, and a checkout of this repository. The steps run the server
    mkdir data
    ./diskey -data-directory data -admin-password-hash admin-password-hash
    ```
-3. Install the Python client from the checkout. `pip install "git+https://github.com/varuniyer/diskey@<commit>#subdirectory=clients/python"` installs it from a commit without a checkout:
+3. Install the Python client from the checkout. `pip install "git+https://github.com/varuniyer/Diskey@<commit>#subdirectory=clients/python"` installs it from a commit without a checkout:
    ```
    pip install ./clients/python
    ```

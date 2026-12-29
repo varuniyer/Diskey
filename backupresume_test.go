@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/varuniyer/diskey/store"
+	"github.com/varuniyer/Diskey/store"
 )
 
 // cuttingProxy forwards each connection to the server at target and ends it after the number of the server's bytes

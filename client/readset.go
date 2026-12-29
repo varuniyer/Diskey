@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"iter"
 
-	"github.com/varuniyer/diskey/caps"
+	"github.com/varuniyer/Diskey/caps"
 )
 
 // ErrReadSetChanged is a read set's refusal: a recorded read changed, or the sequence number of one is below the

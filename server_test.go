@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/varuniyer/diskey/store"
+	"github.com/varuniyer/Diskey/store"
 )
 
 func keepLimits(*limits) {}

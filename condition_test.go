@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/varuniyer/diskey/caps"
-	"github.com/varuniyer/diskey/store"
+	"github.com/varuniyer/Diskey/caps"
+	"github.com/varuniyer/Diskey/store"
 )
 
 // unchanged is a transaction that puts the key 0 when every key from start to end is as it was at since.

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/varuniyer/diskey/client"
+	"github.com/varuniyer/Diskey/client"
 )
 
 const (

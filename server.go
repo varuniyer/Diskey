@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/varuniyer/diskey/store"
+	"github.com/varuniyer/Diskey/store"
 )
 
 // These are the server's limits. A frame's length counts its body.

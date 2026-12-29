@@ -1,5 +1,5 @@
 diff --git a/cmd/go-ycsb/main.go b/cmd/go-ycsb/main.go
-index 32ec423..a88f8ad 100644
+index 32ec423..b255e7d 100644
 --- a/cmd/go-ycsb/main.go
 +++ b/cmd/go-ycsb/main.go
 @@ -38,46 +38,17 @@ import (
@@ -16,9 +16,9 @@ index 32ec423..a88f8ad 100644
 -	_ "github.com/pingcap/go-ycsb/db/pg"
 -	// Register Aerospike database
 -	_ "github.com/pingcap/go-ycsb/db/aerospike"
-+	_ "github.com/varuniyer/diskey/benchmark/ycsb/diskey"
-+	_ "github.com/varuniyer/diskey/benchmark/ycsb/diskeystore"
-+	_ "github.com/varuniyer/diskey/benchmark/ycsb/pebble"
++	_ "github.com/varuniyer/Diskey/benchmark/ycsb/diskey"
++	_ "github.com/varuniyer/Diskey/benchmark/ycsb/diskeystore"
++	_ "github.com/varuniyer/Diskey/benchmark/ycsb/pebble"
  	// Register Badger database
  	_ "github.com/pingcap/go-ycsb/db/badger"
 -	// Register FoundationDB database

@@ -8,7 +8,7 @@ import (
 	"iter"
 	"time"
 
-	"github.com/varuniyer/diskey/client"
+	"github.com/varuniyer/Diskey/client"
 )
 
 func cases() []testCase {
