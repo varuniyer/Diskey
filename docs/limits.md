@@ -28,6 +28,7 @@ Each of these limits is a constant of the server, apart from the sizes of the tw
 - The server ends a connection 5 minutes after its last complete request frame or transfer under a semaphore. A reply that the client leaves unread for 5 minutes also ends the connection.
 - A stream reply holds at most 8 MiB of the log or of a checkpoint's image, or one record of the log when that record is longer, and at most 4 stream reads run at once.
 - A network backup or a replica reads a stream reply of at most 128 MiB.
+- A data reply of a backup holds at most 1 MiB, and the server sends at most 4 backups at once.
 - The first frame's body is at most 4,096 bytes, and a request frame's body is at most 64 MiB. The server compares a frame's length with the cap before it allocates memory for the body, and a body of at most 256 KiB takes memory as it arrives.
 - A request frame over 256 KiB takes its length from a semaphore of `-request-semaphore-bytes`, in units of 1 MiB, after its first 256 KiB arrived, and holds it until its reply is written. The server then allocates the whole body. A frame that finds too little left in the semaphore waits, and frames of at most 256 KiB pass it by.
 - A scan, a range scan, and a multi-get take 8 MiB from a second semaphore, of `-reply-semaphore-bytes`, before they build their reply, so at its default at most 16 build at once. A reply of at most 256 KiB returns its share before the server writes it. A longer reply keeps up to 8 MiB until it is written.

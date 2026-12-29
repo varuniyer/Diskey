@@ -8,6 +8,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net"
 	"net/netip"
 	"os"
@@ -17,6 +19,54 @@ import (
 
 	"github.com/varuniyer/diskey/store"
 )
+
+// A backup request gets a reply for each part of the backup. After the status, partFile holds a file's type in
+// 1 byte and its number in 8, partData holds the next bytes of that file, and partEnd ends the backup.
+const (
+	partFile byte = iota + 1
+	partData
+	partEnd
+)
+
+// sendBackup answers a backup request with the replies that send writes, and it returns the error of a send, after
+// which the connection cannot go on.
+func (server *server) sendBackup(send func([]byte) error) error {
+	select {
+	case server.backups <- struct{}{}:
+		defer func() { <-server.backups }()
+	default:
+		return send(append([]byte{statusInvalid}, "The server already sends as many backups as it can at once."...))
+	}
+	chunk := make([]byte, 2+server.limits.backupChunkBytes)
+	chunk[0], chunk[1] = statusOK, partData
+	var lost error
+	err := server.store.SendBackup(func(kind byte, number uint64, content io.Reader) error {
+		if lost = send(binary.BigEndian.AppendUint64([]byte{statusOK, partFile, kind}, number)); lost != nil {
+			return lost
+		}
+		for {
+			read, err := content.Read(chunk[2:])
+			if read > 0 {
+				if lost = send(chunk[:2+read]); lost != nil {
+					return lost
+				}
+			}
+			if err == io.EOF {
+				return nil
+			} else if err != nil {
+				return err
+			}
+		}
+	})
+	if lost != nil {
+		return lost
+	}
+	if err != nil {
+		log.Printf("A network backup failed: %v", err)
+		return send(refusal(err))
+	}
+	return send([]byte{statusOK, partEnd})
+}
 
 // backupFrom backs up the store of the server at address into the empty directory to. It first copies the store
 // into a new directory beside to and then backs that copy up, so an interrupted backup leaves to without data.btree.

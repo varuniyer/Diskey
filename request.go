@@ -28,6 +28,7 @@ const (
 	operationListCredentials          = 18
 	operationDeleteProjectKeys        = 19
 	operationStream                   = 20
+	operationBackup                   = 21
 	operationSetCompressionDictionary = 22
 )
 
@@ -265,7 +266,7 @@ func decodeRequest(body []byte) (incomingRequest request, defined bool) {
 	case operationSetCompressionDictionary:
 		incomingRequest.number, incomingRequest.dictionary = frameFields.uint32(), frameFields.bytes()
 		defined = true
-	case operationListCredentials, operationSequence, operationHoldSnapshot, operationReleaseSnapshot:
+	case operationListCredentials, operationSequence, operationHoldSnapshot, operationReleaseSnapshot, operationBackup:
 		defined = true
 	case operationStream:
 		incomingRequest.segment, incomingRequest.offset, incomingRequest.value = frameFields.uint32(), frameFields.uint64(), frameFields.bytes()

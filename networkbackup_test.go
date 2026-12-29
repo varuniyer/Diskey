@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -198,4 +199,40 @@ func TestANetworkBackupUsesTLSBeyondTheLoopback(t *testing.T) {
 	if _, err := encryptionFor("no port", ""); err == nil {
 		t.Error("an address without a port was accepted")
 	}
+}
+
+// backupReplies sends a backup request and returns the replies through the one that ends the backup.
+func backupReplies(t *testing.T, client *testClient) (replies [][]byte) {
+	t.Helper()
+	if err := client.send([]byte{operationBackup}); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		reply, err := client.receive()
+		if err != nil || len(reply) < 2 || reply[0] != statusOK {
+			t.Fatalf("reply %d of a backup is %q, %v", len(replies), reply, err)
+		}
+		if replies = append(replies, bytes.Clone(reply)); reply[1] == partEnd {
+			return replies
+		}
+	}
+}
+
+// TestTheServerSendsABackup rebuilds a store from the replies to a backup request and requires it to verify.
+func TestTheServerSendsABackup(t *testing.T) {
+	_, address := startBackupServer(t, nil, keepLimits)
+	newProject(t, address, nil, "one").must(t, statusOK, putRequest("a", "1"))
+	to := t.TempDir()
+	backup, err := store.NewBackup(to)
+	expectEqual(t, err, nil)
+	replies := backupReplies(t, login(t, address, nil, backupName, backupPassword))
+	for i := 0; replies[i][1] == partFile; {
+		kind, number, content := replies[i][2], binary.BigEndian.Uint64(replies[i][3:]), []byte{}
+		for i++; replies[i][1] == partData; i++ {
+			content = append(content, replies[i][2:]...)
+		}
+		expectEqual(t, backup.Add(kind, number, bytes.NewReader(content)), nil)
+	}
+	_, err = backup.Finish()
+	expectEqual(t, err, nil)
 }

@@ -29,6 +29,8 @@ const (
 	streamChunkBytes       = 8 << 20
 	streamWait             = 5 * time.Second
 	concurrentStreamReads  = 4
+	backupChunkBytes       = 1 << 20
+	concurrentBackups      = 4
 	maxStreamReplyBytes    = 128 << 20
 	scanPage               = 1024
 	maxKeptFrameBytes      = 64 << 10
@@ -49,6 +51,7 @@ type limits struct {
 	returnedBytes          int
 	streamChunkBytes       int
 	streamWait             time.Duration
+	backupChunkBytes       int
 	failCommit             func() bool
 	stallTimeout           time.Duration
 	snapshotLifetime       time.Duration
@@ -56,7 +59,7 @@ type limits struct {
 
 // A server serves one store. administering serializes the administrative requests, so the store's credentials and
 // those in memory change in one order. streamReads holds a slot for each stream request that reads the log, so memory
-// holds at most concurrentStreamReads chunks. snapshots holds a slot for each held snapshot, and the semaphores bound large frames.
+// holds at most concurrentStreamReads chunks. backups holds a slot for each backup that the server sends. snapshots holds a slot for each held snapshot, and the semaphores bound large frames.
 type server struct {
 	limits           limits
 	store            *store.Store
@@ -64,6 +67,7 @@ type server struct {
 	credentials      credentials
 	administering    chan struct{}
 	streamReads      chan struct{}
+	backups          chan struct{}
 	requestSemaphore byteSemaphore
 	replySemaphore   byteSemaphore
 	snapshots        chan struct{}
@@ -80,10 +84,10 @@ func newServer(opened *store.Store, admin *passwordCheck, adminNetworks []netip.
 	if err != nil {
 		return nil, err
 	}
-	server := &server{limits: limits{maxConnections, authenticationDeadline, idleTimeout, groupBytes, returnedBytes, streamChunkBytes, streamWait, nil, defaultStallTimeout, snapshotLifetime}, store: opened,
+	server := &server{limits: limits{maxConnections, authenticationDeadline, idleTimeout, groupBytes, returnedBytes, streamChunkBytes, streamWait, backupChunkBytes, nil, defaultStallTimeout, snapshotLifetime}, store: opened,
 		snapshots:        make(chan struct{}, maxSnapshots),
 		requestSemaphore: newByteSemaphore(semaphoreBytes), replySemaphore: newByteSemaphore(semaphoreBytes),
-		pending: make(chan *submission, maxConnections), administering: make(chan struct{}, 1), streamReads: make(chan struct{}, concurrentStreamReads),
+		pending: make(chan *submission, maxConnections), administering: make(chan struct{}, 1), streamReads: make(chan struct{}, concurrentStreamReads), backups: make(chan struct{}, concurrentBackups),
 		credentials: credentials{projects: map[string]*credential{}, admin: newCredential(nil, admin, ""), adminNetworks: adminNetworks, unknown: unknownCheck}}
 	return server, server.loadCredentials()
 }
@@ -195,7 +199,7 @@ func readFrame(reader *bufio.Reader, most uint32, frame *[]byte) (body []byte, t
 }
 
 // serveConnection reads the first frame, which logs a credential in, and then answers each
-// request frame with one reply frame, in the order of the requests.
+// request frame with one reply frame, in the order of the requests, and a backup's with one for each of its parts.
 func (server *server) serveConnection(socket net.Conn) {
 	reader, writer := bufio.NewReaderSize(socket, 64<<10), bufio.NewWriterSize(socket, 64<<10)
 	var length [4]byte
@@ -249,6 +253,17 @@ func (server *server) serveConnection(socket net.Conn) {
 			retention.Release()
 		}
 	}()
+	// sendNow writes a reply out before it returns, and each piece of it must finish within the stall timeout.
+	sendNow := func(reply []byte) error {
+		sendLength(reply)
+		if err := socket.SetWriteDeadline(time.Now().Add(server.limits.stallTimeout)); err != nil {
+			return err
+		}
+		if err := writer.Flush(); err != nil {
+			return err
+		}
+		return server.transfer(socket.SetWriteDeadline, socket.Write, reply)
+	}
 	// snapshot is the one that the connection holds, which its reads answer from.
 	var snapshot connectionSnapshot
 	defer snapshot.release()
@@ -272,14 +287,18 @@ func (server *server) serveConnection(socket net.Conn) {
 		}
 		incomingRequest := &next.request
 		server.metrics.count(incomingRequest.operation)
-		administrative := incomingRequest.operation >= operationSetCredential && incomingRequest.operation != operationStream
+		administrative := incomingRequest.operation >= operationSetCredential && incomingRequest.operation != operationStream && incomingRequest.operation != operationBackup
 		switch {
 		case incomingRequest.operation == operationStream && from == server.credentials.backup:
 			if retention == nil {
 				retention = server.store.Retain()
 			}
 			send(server.stream(incomingRequest, retention))
-		case incomingRequest.operation == operationStream || from == server.credentials.backup || administrative != (from == server.credentials.admin):
+		case incomingRequest.operation == operationBackup && from == server.credentials.backup:
+			if server.sendBackup(sendNow) != nil {
+				return
+			}
+		case incomingRequest.operation == operationStream || incomingRequest.operation == operationBackup || from == server.credentials.backup || administrative != (from == server.credentials.admin):
 			send([]byte{statusForbidden})
 		case administrative:
 			send(server.administer(incomingRequest, from))

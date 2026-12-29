@@ -223,3 +223,17 @@ A request for a checkpoint gets state 0 and a part of the checkpoint's image fro
 The server holds a request for the log that would carry an empty data field for at most 5 seconds, and it answers at once when a commit or a new segment arrives.
 
 The reply is Malformed for a tail of another length than 0 or 12 bytes. A reply holds at most one chunk (see [Limits](limits.md)).
+
+## Backup, Operation 21
+
+See [Credentials](credentials.md) and [Network Backup](backup.md#network-backup). The request holds no field after the operation's byte. The server answers it with a run of reply frames, each with the status OK and then the part of the backup that it carries in 1 byte:
+
+| Part | Name | The fields that follow |
+| --- | --- | --- |
+| 1 | File | The file's type in 1 byte and its number in 8 bytes. The types are 1, the tree, with the number 0, 2, a value file, and 3, a segment of the log. |
+| 2 | Data | The next bytes of the file that the last File reply named, to the end of the frame. |
+| 3 | End | The reply ends at the part's byte. The backup is complete. |
+
+Each file's reply is followed by the Data replies that hold it, none for an empty file (see [Limits](limits.md)). The files are those of a [backup](backup.md#what-a-backup-is), and the client names them from their types and numbers as [File Formats and Recovery](format.md) states.
+
+A reply with another status than OK ends the run in place of the rest of the backup, and the client discards what it received. The status is Failed when the server cannot read its store, a damaged record included, and Invalid, before any File reply, when the server already sends as many backups as it can at once. The connection stays open after either. A connection that ends before the End reply leaves the backup incomplete.
