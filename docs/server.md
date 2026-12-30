@@ -34,6 +34,10 @@ A peer of a Unix socket runs on the server's machine and has no IP address, so `
 
 The server writes its log to standard error. Its first line names the address that it listens on, which shows the port when `-listen` asks for port 0. On SIGTERM or SIGINT the server finishes the commit and the checkpoint in progress, closes the store, and exits.
 
+## Jobs
+
+`diskey make-job-keys` writes two files of one line each. `server-keys` stays with the server, and `job-keys` goes to every job as its secret. Each line starts with its file's name and then holds the 32-byte seed of an ML-DSA-65 key and the SHA-256 of the other end's public key, both in base64. The key of `job-keys` signs the jobs' certificates.
+
 ## Metrics
 
 With `-metrics-listen` the server answers `GET /metrics` over plain HTTP in Prometheus's text format. The address is a loopback address or an inherited Unix or loopback socket, and the page answers every process that reaches the socket.
@@ -61,5 +65,5 @@ After each commit the goroutine starts a checkpoint beside later commits when on
 
 ## Commands
 
-`diskey backup -data-directory DIRECTORY -to DIRECTORY` writes a backup of a store's directory into an empty directory, `diskey backup -from HOST:PORT -password-file FILE -to DIRECTORY` takes one from a running server (see [Network Backup](backup.md#network-backup)), and `diskey verify DIRECTORY` checks a backup (see [Backup](backup.md)). `diskey hash` prints a password hash (see [Credentials](credentials.md)).
+`diskey backup -data-directory DIRECTORY -to DIRECTORY` writes a backup of a store's directory into an empty directory, `diskey backup -from HOST:PORT -password-file FILE -to DIRECTORY` takes one from a running server (see [Network Backup](backup.md#network-backup)), and `diskey verify DIRECTORY` checks a backup (see [Backup](backup.md)). `diskey hash` prints a password hash (see [Credentials](credentials.md)). `diskey make-job-keys -to DIRECTORY` makes the keys of [Jobs](#jobs).
 
