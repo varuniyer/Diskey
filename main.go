@@ -1,3 +1,5 @@
+//go:build linux && (arm64 || amd64)
+
 // Command diskey serves a store's keys and values over TCP or a Unix socket. Its commands are "hash", which
 // prints a password's hash, "backup", and "verify".
 package main
@@ -61,6 +63,9 @@ func hashCommand() {
 		if stopped {
 			// os/signal keeps its handler for SIGTSTP once Notify names it, so the kernel gets the default action
 			// for this stop alone. It delivers a signal that a thread sends to itself before the call returns.
+			// The four words are the kernel's sigaction on every target that this file's build constraint admits.
+			// A build constraint reads no Go value, so check/ keeps a list of its own and compiles this file for each
+			// entry. An entry outside the constraint stops the check with a build error.
 			var defaultAction, notifyingAction [4]uintptr
 			runtime.LockOSThread()
 			syscall.Syscall6(syscall.SYS_RT_SIGACTION, uintptr(syscall.SIGTSTP), uintptr(unsafe.Pointer(&defaultAction)), uintptr(unsafe.Pointer(&notifyingAction)), 8, 0, 0)
