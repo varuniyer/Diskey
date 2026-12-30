@@ -2,7 +2,7 @@
 
 <p><img src="docs/logo.svg" alt="The logo shows a blue floppy disk with a gold key on its label." height="220"></p>
 
-Diskey is a key-value store written in Go. It keeps its keys and values in a B+tree on disk behind a write-ahead log, and its code imports Go's standard library alone. A server puts the store on a network for several projects, each with a credential that reaches only its own keys, and a Go client and a Python client speak to it. Beyond get, put, and delete, it offers range scan and range delete, scans without values, counts of keys and counts grouped by a delimiter or a length, multi-key writes that apply together, put and delete that return the previous value, add in the batch, conditions on a key's version, its value, or a range, put with a time to live, a request for the last sequence number, and reads from a held snapshot. It can serve Prometheus metrics.
+Diskey is a key-value store written in Go. It keeps its keys and values in a B+tree on disk behind a write-ahead log, and its code imports Go's standard library and my PBKDF2-passwords package alone. A server puts the store on a network for several projects, each with a credential that reaches only its own keys, and a Go client and a Python client speak to it. Beyond get, put, and delete, it offers range scan and range delete, scans without values, counts of keys and counts grouped by a delimiter or a length, multi-key writes that apply together, put and delete that return the previous value, add in the batch, conditions on a key's version, its value, or a range, put with a time to live, a request for the last sequence number, and reads from a held snapshot. It can serve Prometheus metrics.
 
 The server compresses values of 256 bytes or more with deflate by default. A client's read set commits a transaction's writes only while every read still holds. Diskey runs as one server on one machine, and a backup over the network copies its store to another machine. The tests check that an acknowledged commit survives a power cut, on a model of the disk and on ext4 and XFS. Its memory holds a node cache and the changes since the last checkpoint.
 
@@ -12,7 +12,7 @@ I wanted a key-value server whose own source decides which system calls it may m
 
 ## Quickstart
 
-You need Go, Python, and a checkout of this repository. The steps run the server on a loopback address over plain TCP (see [Server](docs/server.md) for TLS).
+You need Go, Python, a checkout of this repository, and a checkout of my PBKDF2-passwords repository beside it. The steps run the server on a loopback address over plain TCP (see [Server](docs/server.md) for TLS).
 
 1. Build the server and hash an administrative password, which `diskey hash` reads from your terminal with the echo off (see [Credentials](docs/credentials.md)):
    ```

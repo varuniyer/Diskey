@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/rand"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	pbkdf2passwords "PBKDF2-passwords"
 
 	"github.com/varuniyer/Diskey/store"
 )
@@ -72,8 +75,11 @@ type server struct {
 }
 
 // newServer loads each project's credential from the store.
-func newServer(opened *store.Store, admin *passwordCheck, adminNetworks []netip.Prefix) (*server, error) {
-	unknown, err := hashPassword(string(randomBytes(16)))
+func newServer(opened *store.Store, admin *pbkdf2passwords.Check, adminNetworks []netip.Prefix) (*server, error) {
+	// rand.Read ends the process when it fails.
+	unknownPassword := make([]byte, 16)
+	rand.Read(unknownPassword)
+	unknown, err := hashPassword(string(unknownPassword))
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +116,7 @@ func (server *server) loadCredentials() error {
 
 // admitBackup makes the backup credential, which logs in from networks. It stops when a project
 // already has the name.
-func (server *server) admitBackup(check *passwordCheck, networks []netip.Prefix) error {
+func (server *server) admitBackup(check *pbkdf2passwords.Check, networks []netip.Prefix) error {
 	server.credentials.changing.Lock()
 	defer server.credentials.changing.Unlock()
 	if _, held := server.credentials.projects[backupName]; held {

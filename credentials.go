@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+
+	pbkdf2passwords "PBKDF2-passwords"
 )
 
 // adminName is the administrative credential's name, and backupName is the name of the credential that
@@ -20,13 +22,13 @@ const credentialKeyStart, projectKeyStart = "c", "p"
 // logged in with it. The administrative and backup credentials have a nil prefix.
 type credential struct {
 	prefix      []byte
-	check       *passwordCheck
+	check       *pbkdf2passwords.Check
 	hash        string
 	revoked     atomic.Bool
 	connections map[net.Conn]bool
 }
 
-func newCredential(prefix []byte, check *passwordCheck, hash string) *credential {
+func newCredential(prefix []byte, check *pbkdf2passwords.Check, hash string) *credential {
 	return &credential{prefix: prefix, check: check, hash: hash, connections: map[net.Conn]bool{}}
 }
 
@@ -39,7 +41,7 @@ type credentials struct {
 	adminNetworks  []netip.Prefix
 	backup         *credential
 	backupNetworks []netip.Prefix
-	unknown        *passwordCheck
+	unknown        *pbkdf2passwords.Check
 }
 
 // login checks a name's password and adds the connection to the credential's. An unknown name, and the
@@ -69,7 +71,7 @@ func (credentials *credentials) login(name, password string, socket net.Conn) (*
 	if !known {
 		found = &credential{check: credentials.unknown}
 	}
-	if !found.check.accepts(password) || !known {
+	if !found.check.AcceptsCached(password) || !known {
 		return nil, false
 	}
 	credentials.changing.Lock()

@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"PBKDF2-passwords/pseudoterminal"
 )
 
 // buildBinary compiles the server into a new directory and returns the binary's path.
@@ -58,16 +60,12 @@ func runBinary(t *testing.T, built string, arguments ...string) (process *exec.C
 
 func TestTheBinaryServesTLSUnderAHashThatItPrinted(t *testing.T) {
 	built, directory := buildBinary(t), t.TempDir()
-	hashing := exec.Command(built, "hash")
-	terminalMaster, _, _, _, hash := startHashOnTerminal(t, hashing)
-	if _, err := terminalMaster.WriteString(adminPassword + "\n"); err != nil {
-		t.Fatal(err)
-	}
-	if err := hashing.Wait(); err != nil || !strings.HasPrefix(hash.String(), "pbkdf2-sha256$600000$") {
+	hash, err := pseudoterminal.Hash(built, adminPassword)
+	if err != nil || !strings.HasPrefix(string(hash), "pbkdf2-sha256$600000$") {
 		t.Fatalf("the hash command printed %q, %v", hash, err)
 	}
 	hashFile := filepath.Join(directory, "hash")
-	if err := os.WriteFile(hashFile, hash.Bytes(), 0o600); err != nil {
+	if err := os.WriteFile(hashFile, hash, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, clientTLS := newCertificate(t, directory)
