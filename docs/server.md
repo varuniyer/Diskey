@@ -13,6 +13,7 @@ diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash 
 | `-admin-networks` | The networks from which the administrative credential logs in, as prefixes with commas between them. The default is `127.0.0.0/8,::1/128`. |
 | `-listen` | The address that the server listens on, or `fd/N` for an inherited socket (see [Inherited Sockets](#inherited-sockets)). The default is `127.0.0.1:7001`. |
 | `-metrics-listen` | The loopback address, or `fd/N`, on which the server answers `GET /metrics` (see [Metrics](#metrics)). Setting the flag turns on the metrics page. |
+| `-jobs-listen` and `-server-keys` | The address, or `fd/N`, on which the server admits jobs, and the `server-keys` of `diskey make-job-keys` (see [Jobs](#jobs)). |
 | `-certificate` and `-key` | The files that hold the TLS certificate chain and its private key in PEM. |
 | `-compress-minimum-bytes` and `-compression-level` | The server compresses each value of at least that many bytes, 256 by default, with deflate at that level, from 1 to 9 and 5 by default (see [Compression](#compression)). |
 | `-cache-bytes` | About the most memory in bytes for decoded nodes of the tree, 512 MiB by default (see [Limits](limits.md)). |
@@ -36,7 +37,22 @@ The server writes its log to standard error. Its first line names the address th
 
 ## Jobs
 
+With `-jobs-listen` the server opens a port for jobs beside the one of `-listen`, for programs that hold one key which I made in advance, such as batch jobs that start on machines I never registered. `-listen` keeps its own clients and rules.
+
+```
+diskey make-job-keys -to keys
+diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash -jobs-listen 192.0.2.1:7002 -server-keys keys/server-keys
+```
+
 `diskey make-job-keys` writes two files of one line each. `server-keys` stays with the server, and `job-keys` goes to every job as its secret. Each line starts with its file's name and then holds the 32-byte seed of an ML-DSA-65 key and the SHA-256 of the other end's public key, both in base64. The key of `job-keys` signs the jobs' certificates.
+
+Each job makes a key pair of its own and signs itself a certificate over it with the key of `job-keys`. It sends that certificate and then the authority's. The server checks them when a connection starts.
+
+A job holds one connection. When a key that has a connection opens another, the server closes the earlier one, so a job that lost its network connects again at once. [Limits](limits.md#server) states how many jobs the server admits.
+
+The port takes TLS 1.3 alone, with the key exchange X25519MLKEM768. Both ends' certificates hold ML-DSA-65 keys and signatures, and each end knows the other's key by its SHA-256, whatever name or address the other has. The server refuses a job's certificate over another type of key than ML-DSA, and it refuses the names `admin` and `backup` on this port from every address.
+
+The server counts connections by key pair, and a holder of `job-keys` makes its own key pairs, so keep `job-keys` as a password is kept. To shut out a leaked file, make new keys and restart the server with them, which ends the access of every holder of the old file. The projects' passwords remain a second check.
 
 ## Metrics
 

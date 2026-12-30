@@ -19,7 +19,7 @@ A reply's body starts with a status byte:
 | 4 | Authentication failed | The first frame's name and password differ from every credential that the server admits. | ends |
 | 5 | Unsupported version | The first frame names another version. One byte follows, the server's version. | ends |
 | 6 | Too large | The frame's length is over the cap for its place (see [Limits](limits.md)). The server sends this reply before the body arrives. | ends |
-| 7 | Invalid | The request's fields are well formed and name something outside what the operation works on. The rest of the body is a sentence in UTF-8. Nothing changed. | stays open |
+| 7 | Invalid | The request's fields are well formed and name something outside what the operation works on. The rest of the body is a sentence in UTF-8. Nothing changed. | stays open, except after a [first frame](#first-frame) |
 | 8 | Failed | The store failed, and the server's log holds the error. A failed write is in the store or absent from it. | stays open |
 
 After a reply whose row says that the connection ends, the server closes the connection, and the frames behind that one stay unanswered.
@@ -33,6 +33,8 @@ After a reply whose row says that the connection ends, the server closes the con
 | bytes | the password |
 
 The reply is the status alone, OK when the server logged the credential in.
+
+On the port for jobs the reply is Invalid, with its sentence, while the server serves as many jobs as it admits, and the connection then ends (see [Jobs](server.md#jobs)).
 
 ## Keys and Versions
 

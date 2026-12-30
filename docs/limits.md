@@ -25,6 +25,7 @@
 Each of these limits is a constant of the server, apart from the sizes of the two semaphores, which flags set.
 
 - The server holds at most 4,096 connections. Past that number a new connection waits unaccepted until another connection ends.
+- Beside those, the port for jobs admits at most 100 jobs (see [Jobs](server.md#jobs), and [Protocol](protocol.md#first-frame) for the reply to a further one). A connection counts toward the 100 only after its certificate passed. Up to 256 connections shake hands at once, each for at most 10 seconds, and further ones wait unaccepted.
 - A connection has 10 seconds from its accept to complete the first frame and read the reply, the TLS handshake included.
 - The server ends a connection 5 minutes after its last complete request frame or transfer under a semaphore. A reply that the client leaves unread for 5 minutes also ends the connection.
 - A data reply of a network backup holds at most 1 MiB, and the server sends at most 4 backups at once, so their data replies take at most 4 MiB of memory together. Each running backup also holds one record of the log while it reads the log's ends, and the free pages, value files, and deleted keys of the checkpoint that it sends.

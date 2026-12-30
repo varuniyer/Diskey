@@ -22,7 +22,10 @@ import (
 
 // These are the server's limits. A frame's length counts its body.
 const (
-	maxConnections         = 4096
+	maxConnections = 4096
+	maxJobs        = 100
+	// This bounds the connections of the port for jobs that have yet to show a certificate.
+	maxJobHandshakes       = 256
 	authenticationDeadline = 10 * time.Second
 	defaultStallTimeout    = 10 * time.Second
 	idleTimeout            = 5 * time.Minute
@@ -48,6 +51,7 @@ const minGOMAXPROCS = 4
 // limits holds the limits that a test lowers on its own server.
 type limits struct {
 	maxConnections         int
+	maxJobs                int
 	authenticationDeadline time.Duration
 	idleTimeout            time.Duration
 	groupBytes             int
@@ -87,7 +91,7 @@ func newServer(opened *store.Store, admin *pbkdf2passwords.Check, adminNetworks 
 	if err != nil {
 		return nil, err
 	}
-	server := &server{limits: limits{maxConnections, authenticationDeadline, idleTimeout, groupBytes, returnedBytes, backupChunkBytes, nil, defaultStallTimeout, snapshotLifetime}, store: opened,
+	server := &server{limits: limits{maxConnections, maxJobs, authenticationDeadline, idleTimeout, groupBytes, returnedBytes, backupChunkBytes, nil, defaultStallTimeout, snapshotLifetime}, store: opened,
 		snapshots:        make(chan struct{}, maxSnapshots),
 		requestSemaphore: newByteSemaphore(semaphoreBytes), replySemaphore: newByteSemaphore(semaphoreBytes),
 		pending: make(chan *submission, maxConnections), administering: make(chan struct{}, 1), backups: make(chan struct{}, concurrentBackups),
@@ -163,7 +167,7 @@ func (server *server) serve(listener net.Listener) error {
 		}
 		go func() {
 			server.metrics.connections.Add(1)
-			server.serveConnection(socket)
+			server.serveConnection(socket, false)
 			server.metrics.connections.Add(-1)
 			socket.Close()
 			<-open
@@ -203,7 +207,8 @@ func readFrame(reader *bufio.Reader, most uint32, frame *[]byte) (body []byte, t
 
 // serveConnection reads the first frame, which logs a credential in, and then answers each
 // request frame with one reply frame, in the order of the requests, and a backup's with one for each of its parts.
-func (server *server) serveConnection(socket net.Conn) {
+// With projectsOnly the administrative and backup names fail as unknown ones do.
+func (server *server) serveConnection(socket net.Conn, projectsOnly bool) {
 	reader, writer := bufio.NewReaderSize(socket, 64<<10), bufio.NewWriterSize(socket, 64<<10)
 	var length [4]byte
 	sendLength := func(reply []byte) {
@@ -233,6 +238,8 @@ func (server *server) serveConnection(socket net.Conn) {
 		send([]byte{statusUnsupportedVersion, protocolVersion})
 	case !frameFields.whole || len(frameFields.rest) > 0:
 		send([]byte{statusMalformed})
+	case projectsOnly && (string(name) == adminName || string(name) == backupName):
+		send([]byte{statusAuthenticationFailed})
 	default:
 		var accepted bool
 		if from, accepted = server.credentials.login(string(name), string(password), socket); accepted {

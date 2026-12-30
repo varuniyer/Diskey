@@ -90,6 +90,8 @@ func main() {
 	}
 	data := flag.String("data-directory", "", "The server keeps the store in this directory.")
 	listen := flag.String("listen", "127.0.0.1:7001", "The server listens on this address, or with fd/N on the listening socket that its parent passed as descriptor N.")
+	jobsListen := flag.String("jobs-listen", "", "The server admits jobs on this address, or with fd/N on an inherited socket, each under a certificate of the authority that -server-keys names.")
+	serverKeysFile := flag.String("server-keys", "", "This file is the server-keys of make-job-keys.")
 	metricsListen := flag.String("metrics-listen", "", "The server answers GET /metrics over HTTP on this loopback address, or with fd/N on an inherited socket. Setting the flag turns on the metrics page, which is off by default.")
 	certificateFile := flag.String("certificate", "", "This file holds the TLS certificate chain in PEM.")
 	keyFile := flag.String("key", "", "This file holds the certificate's private key in PEM.")
@@ -104,7 +106,7 @@ func main() {
 	requestSemaphoreBytes := flag.Int("request-semaphore-bytes", semaphoreBytes, fmt.Sprintf("The request frames over %d bytes hold at most this many bytes together, at least %d.", largeBytes, maxRequestBytes))
 	replySemaphoreBytes := flag.Int("reply-semaphore-bytes", semaphoreBytes, fmt.Sprintf("The scans, range scans, and multi-gets take %d bytes each of this many, at least %d.", maxReplyBytes, maxReplyBytes))
 	flag.Parse()
-	if *data == "" || *adminHashFile == "" || (*certificateFile == "") != (*keyFile == "") ||
+	if *data == "" || *adminHashFile == "" || (*certificateFile == "") != (*keyFile == "") || (*jobsListen == "") != (*serverKeysFile == "") ||
 		*cacheBytes < 0 || *requestSemaphoreBytes < maxRequestBytes || *replySemaphoreBytes < maxReplyBytes || *checkpointBytes < 1 {
 		flag.Usage()
 		os.Exit(2)
@@ -161,6 +163,18 @@ func main() {
 	if configuration != nil {
 		listener = tls.NewListener(listener, configuration)
 	}
+	var jobsListener net.Listener
+	var jobsConfiguration *tls.Config
+	if *jobsListen != "" {
+		keys, err := readJobKeys(*serverKeysFile, serverKeysName)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if jobsConfiguration, err = keys.serverConfiguration(); err != nil {
+			log.Fatal(err)
+		}
+		jobsListener = listenOn("-jobs-listen", *jobsListen, false, "")
+	}
 	opened, err := store.Open(*data, store.Options{CacheBytes: *cacheBytes, CheckpointBytes: *checkpointBytes})
 	if err != nil {
 		log.Fatal(err)
@@ -200,6 +214,10 @@ func main() {
 	if metricsListener != nil {
 		log.Printf("diskey serves metrics on %s.", metricsListener.Addr())
 		go func() { log.Fatal(server.serveMetrics(metricsListener)) }()
+	}
+	if jobsListener != nil {
+		log.Printf("diskey serves jobs on %s.", jobsListener.Addr())
+		go func() { log.Fatal(server.serveJobs(jobsListener, jobsConfiguration)) }()
 	}
 	log.Fatal(server.serve(listener))
 }
