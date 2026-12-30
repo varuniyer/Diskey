@@ -20,7 +20,7 @@ diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash 
 | `-checkpoint-bytes` | The bytes of changes in memory, or of the log's segment, at which a checkpoint is due, 128 MiB by default and at least 1 (see [Checkpoints](format.md#checkpoints)). |
 | `-backup-password-hash` and `-backup-networks` | The file that holds the backup credential's password hash, and the networks from which it logs in, as prefixes with commas between them. The default is `127.0.0.0/8,::1/128`. A server admits network backups only when it has the hash (see [Network Backup](backup.md#network-backup)). |
 
-With `-certificate` and `-key`, every connection is TLS under Go's default settings for a server, which accept TLS 1.2 and TLS 1.3. The server reads the two files once, at its start.
+With `-certificate` and `-key`, every connection is TLS under Go's default settings for a server, which accept TLS 1.2 and TLS 1.3. The server loads the two files at its start and stops when they fail to load. It loads them again at each handshake, so a renewed pair serves the next connection without a restart. While the files hold a pair that fails to load, as between the two renames of a renewal, the server logs the error and serves the last pair that loaded.
 
 Without the two flags the server speaks the protocol over plain TCP, and it starts only when `-listen` names a loopback IP address, such as `127.0.0.1:7001` or `[::1]:7001`, or an inherited Unix socket or loopback socket.
 

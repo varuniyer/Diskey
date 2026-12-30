@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 
@@ -189,7 +190,18 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		configuration = &tls.Config{Certificates: []tls.Certificate{certificate}}
+		// A renewal replaces one file and then the other, so the files can hold a pair that fails to load.
+		// Each handshake loads them, and the last pair that loaded serves until they load again.
+		var served atomic.Pointer[tls.Certificate]
+		served.Store(&certificate)
+		configuration = &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+			if renewed, err := tls.LoadX509KeyPair(*certificateFile, *keyFile); err != nil {
+				log.Print("The certificate and key failed to load, so the last pair that loaded serves: ", err)
+			} else {
+				served.Store(&renewed)
+			}
+			return served.Load(), nil
+		}}
 	}
 	// Without a certificate the server speaks plain text, which only a Unix socket or a loopback address may carry.
 	listener := listenOn("-listen", *listen, configuration == nil,

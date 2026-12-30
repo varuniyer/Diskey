@@ -95,6 +95,52 @@ func TestTheBinaryServesTLSUnderAHashThatItPrinted(t *testing.T) {
 	}
 }
 
+// TestTheBinaryServesARenewedPairAndItsLastPairWhileTheFilesMismatch replaces the certificate and then the
+// key under a running server, the order of a renewal. Each client trusts one pair's certificate alone.
+func TestTheBinaryServesARenewedPairAndItsLastPairWhileTheFilesMismatch(t *testing.T) {
+	built, directory, renewedDirectory := buildBinary(t), t.TempDir(), t.TempDir()
+	hash, err := hashPassword(adminPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashFile := filepath.Join(directory, "hash")
+	if err := os.WriteFile(hashFile, []byte(hash), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, trustsFirst := newCertificate(t, directory)
+	_, trustsRenewed := newCertificate(t, renewedDirectory)
+	pairFlags := []string{"-certificate", filepath.Join(directory, "certificate.pem"), "-key", filepath.Join(directory, "key.pem")}
+	_, address := runBinary(t, built, append([]string{"-data-directory", filepath.Join(directory, "data"), "-admin-password-hash", hashFile}, pairFlags...)...)
+	completes := func(client *tls.Config) bool {
+		connection, err := tls.Dial("tcp", address, client)
+		if err == nil {
+			connection.Close()
+		}
+		return err == nil
+	}
+	replace := func(name string) {
+		if err := os.Rename(filepath.Join(renewedDirectory, name), filepath.Join(directory, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !completes(trustsFirst) || completes(trustsRenewed) {
+		t.Fatal("the server does not serve the pair of its start")
+	}
+	replace("certificate.pem")
+	if !completes(trustsFirst) || completes(trustsRenewed) {
+		t.Fatal("the server does not serve its last pair while the files hold the renewed certificate and the first key")
+	}
+	// A start reads the same files and has no earlier pair.
+	refused, err := exec.Command(built, append([]string{"-data-directory", filepath.Join(directory, "second"), "-admin-password-hash", hashFile}, pairFlags...)...).CombinedOutput()
+	if err == nil || !strings.Contains(string(refused), "private key does not match public key") {
+		t.Fatalf("a server that starts under mismatched files ended with %v and printed %q", err, refused)
+	}
+	replace("key.pem")
+	if !completes(trustsRenewed) || completes(trustsFirst) {
+		t.Fatal("the server does not serve the renewed pair at the handshake after its files are whole")
+	}
+}
+
 // TestKilledServerKeepsEachAcknowledgedWrite kills the server with SIGKILL under load, several
 // times, and compares the store after each restart with the replies that the clients received.
 func TestKilledServerKeepsEachAcknowledgedWrite(t *testing.T) {
