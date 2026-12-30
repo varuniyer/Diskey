@@ -3,16 +3,17 @@
 package main
 
 import (
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+
+	gocichecks "Go-CI-checks"
 )
 
 func runInOrder(log io.Writer, repository string, env []string, commands ...[]string) error {
 	for _, command := range commands {
-		if err := run(log, repository, env, command[0], command[1:]...); err != nil {
+		if err := gocichecks.Run(log, repository, env, command[0], command[1:]...); err != nil {
 			return err
 		}
 	}
@@ -39,25 +40,21 @@ func unprivilegedChecks(work string) error {
 	if err != nil {
 		return err
 	}
-	goCheck := func(name string, env []string, arguments ...string) check {
-		return check{name, func(log io.Writer) error { return run(log, repository, env, "go", arguments...) }}
+	goCheck := func(name string, env []string, arguments ...string) gocichecks.Check {
+		return gocichecks.Check{Name: name, Body: func(log io.Writer) error { return gocichecks.Run(log, repository, env, "go", arguments...) }}
 	}
-	checks := []check{
-		{"static_checks", func(log io.Writer) error {
-			if err := gofmt(log, repository); err != nil {
+	checks := []gocichecks.Check{
+		{Name: "static_checks", Body: func(log io.Writer) error {
+			if err := gocichecks.Gofmt(log, repository); err != nil {
 				return err
 			}
-			if err := run(log, repository, nil, "go", "vet", "./..."); err != nil {
+			if err := gocichecks.Run(log, repository, nil, "go", "vet", "./..."); err != nil {
 				return err
 			}
-			outside, err := capturedOutput(log, repository, nil, "go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{$.ImportPath}}{{end}}{{end}}", ".")
-			if err != nil {
+			if err := gocichecks.OutsideImports(log, repository, nil, nil, "."); err != nil {
 				return err
 			}
-			if outside != "" {
-				return errors.New("These packages come from outside the standard library: " + outside)
-			}
-			return run(log, repository, nil, "go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./...")
+			return gocichecks.Run(log, repository, nil, "go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./...")
 		}},
 		goCheck("go test ./...", nil, "test", "-timeout", "120m", "./..."),
 	}
@@ -67,8 +64,8 @@ func unprivilegedChecks(work string) error {
 	} {
 		checks = append(checks, goCheck("fuzz "+target[0]+" "+target[1], nil, "test", "-run", "^$", "-fuzz", "^"+target[0]+"$", "-fuzztime", "60s", target[1]))
 	}
-	return inParallel(append(checks,
-		check{"python_client", func(log io.Writer) error {
+	return gocichecks.InParallel(append(checks,
+		gocichecks.Check{Name: "python_client", Body: func(log io.Writer) error {
 			environment := work + "/environment"
 			err := runInOrder(log, repository, nil,
 				[]string{"go", "run", "./clients/python/fetch-python", work + "/python"},
@@ -77,7 +74,7 @@ func unprivilegedChecks(work string) error {
 			if err != nil {
 				return err
 			}
-			err = run(log, repository, []string{"DISKEY_PYTHON=" + environment + "/bin/python"}, "go", "test", "-timeout", "120m", "-run", "^TestClients", "-v", ".")
+			err = gocichecks.Run(log, repository, []string{"DISKEY_PYTHON=" + environment + "/bin/python"}, "go", "test", "-timeout", "120m", "-run", "^TestClients", "-v", ".")
 			if err != nil {
 				return err
 			}
@@ -85,9 +82,9 @@ func unprivilegedChecks(work string) error {
 				[]string{environment + "/bin/basedpyright", "--warnings", "--pythonpath", environment + "/bin/python", "--project", "clients/python"},
 				[]string{environment + "/bin/ruff", "format", "--no-cache", "--check", "clients/python"})
 		}},
-		check{"cross_builds", func(log io.Writer) error {
-			for _, architecture := range architectures {
-				if err := run(log, repository, []string{"GOARCH=" + architecture}, "go", "build", "-o", work+"/diskey-linux-"+architecture, "."); err != nil {
+		gocichecks.Check{Name: "cross_builds", Body: func(log io.Writer) error {
+			for _, architecture := range gocichecks.Architectures {
+				if err := gocichecks.Run(log, repository, []string{"GOARCH=" + architecture}, "go", "build", "-o", work+"/diskey-linux-"+architecture, "."); err != nil {
 					return err
 				}
 			}
@@ -99,10 +96,10 @@ func unprivilegedChecks(work string) error {
 
 func powerCutTests(work string) error {
 	repository := repositoryIn(work)
-	if err := os.Setenv("TMPDIR", filepath.Join(work, temporaryName)); err != nil {
+	if err := os.Setenv("TMPDIR", filepath.Join(work, gocichecks.TemporaryName)); err != nil {
 		return err
 	}
-	if err := run(os.Stdout, "", nil, "modprobe", "dm-flakey"); err != nil {
+	if err := gocichecks.Run(os.Stdout, "", nil, "modprobe", "dm-flakey"); err != nil {
 		return err
 	}
 	// A failed control leaves its file system mounted under work.
@@ -115,7 +112,7 @@ func powerCutTests(work string) error {
 			}
 		}
 		if err == nil && len(left) > 0 {
-			err = run(os.Stderr, "", nil, "umount", append([]string{"--lazy"}, left...)...)
+			err = gocichecks.Run(os.Stderr, "", nil, "umount", append([]string{"--lazy"}, left...)...)
 		}
 		if err != nil {
 			os.Stderr.WriteString("check: " + err.Error() + "\n")
@@ -123,12 +120,12 @@ func powerCutTests(work string) error {
 	}()
 	// powerCut runs one power-cut test through the program that the unprivileged checks built.
 	powerCut := func(log io.Writer, env []string, test string, flags ...string) error {
-		return run(log, repository, env, powerCutProgram(work), append([]string{"run", test, storeTest(work)}, flags...)...)
+		return gocichecks.Run(log, repository, env, powerCutProgram(work), append([]string{"run", test, storeTest(work)}, flags...)...)
 	}
-	var checks []check
+	var checks []gocichecks.Check
 	// flakey adds one dm-flakey test on fileSystem. Each run makes its own image and devices.
 	flakey := func(fileSystem, test string, flags ...string) {
-		checks = append(checks, check{strings.Join(append([]string{"flakey", fileSystem, test}, flags...), " "), func(log io.Writer) error {
+		checks = append(checks, gocichecks.Check{Name: strings.Join(append([]string{"flakey", fileSystem, test}, flags...), " "), Body: func(log io.Writer) error {
 			return powerCut(log, []string{"DISKEY_POWERCUT_FILE_SYSTEM=" + fileSystem}, test, flags...)
 		}})
 	}
@@ -136,22 +133,22 @@ func powerCutTests(work string) error {
 		flakey(fileSystem, "TestPowerCutFlakey")
 		flakey(fileSystem, "TestPowerCutFlakey", "-powerrecovery")
 	}
-	return inParallel(checks)
+	return gocichecks.InParallel(checks)
 }
 
 func main() {
-	exitOnFailure(func() error {
+	gocichecks.ExitOnFailure(func() error {
 		if len(os.Args) == 3 && os.Args[1] == unprivilegedFlag {
 			return unprivilegedChecks(os.Args[2])
 		}
-		work, err := workDirectory(map[string]string{repositoryName: "."})
+		work, err := gocichecks.WorkDirectory(map[string]string{repositoryName: "."})
 		if work != "" {
 			defer os.RemoveAll(work)
 		}
 		if err != nil {
 			return err
 		}
-		if err := runUnprivileged(work, unprivilegedFlag, work); err != nil {
+		if err := gocichecks.RunUnprivileged(work, unprivilegedFlag, work); err != nil {
 			return err
 		}
 		return powerCutTests(work)

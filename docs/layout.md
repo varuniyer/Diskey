@@ -11,5 +11,5 @@
 - `benchmark/ycsb/diskey` is the go-ycsb binding for the server, `benchmark/ycsb/diskeystore` is the binding that runs the store package inside the go-ycsb process, `benchmark/ycsb/pebble` is the binding that runs Pebble inside the go-ycsb process, `benchmark/ycsb/rows` holds their shared key layout, `benchmark/go-ycsb.patch` registers the bindings in go-ycsb, `benchmark/go-ycsb-sql.patch` applies after it and registers the pg and sqlite bindings, and `benchmark/results/` holds the summaries of the benchmark runs that docs/benchmarks.md reports.
 - `power-cut-tests/` holds the command that runs the tests on real file systems (see [Durability](durability.md#running-the-checks)).
 - `docs/` holds the documentation pages that `README.md` indexes and the logo that it shows, `logo.svg`.
-- `check/` holds the check command in `main.go` and, in `shared.go`, the helpers that the check commands of five repositories share.
+- `check/` holds the check command, which imports my Go-CI-checks package. go.mod replaces that module with the directory `../Go-CI-checks`, so a run of the check needs that repository's checkout beside this one.
 - The tests import one module, porcupine. [`check/`](../check/main.go) runs the tests of the clients and the Python client's checks.
