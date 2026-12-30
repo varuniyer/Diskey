@@ -541,13 +541,17 @@ func TestDictionaryValuesStayRaw(t *testing.T) {
 	}
 }
 
-// TestOpenRefusesAValueWhoseDictionaryIsAbsent opens a log whose compressed put names the dictionary 7.
+// TestOpenRefusesAValueWhoseDictionaryIsAbsent opens a log whose compressed put names the dictionary 7, with the
+// commit's marker and without it.
 func TestOpenRefusesAValueWhoseDictionaryIsAbsent(t *testing.T) {
 	stored := storedFrom(compressible(500))
 	stored[3] = 7
-	_, err := openOn(newMemoryFileSystem(withLog(logWithStoredValue(stored))), "d")
-	if err == nil || !strings.Contains(err.Error(), "damaged") || !strings.Contains(err.Error(), "dictionary 7") {
-		t.Errorf("open returned %v", err)
+	marked := logWithStoredValue(stored)
+	for name, log := range map[string][]byte{"marked": marked, "unmarked": marked[:len(marked)-headerBytes]} {
+		_, err := openOn(newMemoryFileSystem(withLog(log)), "d")
+		if err == nil || !strings.Contains(err.Error(), "damaged") || !strings.Contains(err.Error(), "dictionary 7") {
+			t.Errorf("open of the %s log returned %v", name, err)
+		}
 	}
 }
 

@@ -8,46 +8,74 @@ import (
 	"io"
 	"maps"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 )
 
-// referenceReplay reads a log by the format's rules, in code apart from the store's replay. It returns
-// the model after each valid record and marker, the offset after each, and whether the bytes after
+// A referenceItem is the bytes that the log holds for a key, which are the stored bytes of a compressed put.
+type referenceItem struct {
+	logged     string
+	compressed bool
+}
+
+// noDictionary is the dictionary number of stored bytes that deflate compressed without a dictionary.
+const noDictionary = "\x00\x00\x00\x00"
+
+// A referenceState is what the valid records up to one place leave: each key's item, the value of each key whose
+// read succeeds, and the numbers of the dictionaries that their compressed puts named.
+type referenceState struct {
+	held   map[string]referenceItem
+	values map[string]string
+	named  map[string]bool
+}
+
+// referenceStates reads a log by the format's rules, in code apart from the store's replay. It returns
+// the state after each valid record and marker, the offset after each, and whether the bytes after
 // the last one are nothing or a commit that a power cut interrupted, which the store truncates.
-func referenceReplay(log []byte) (models []map[string]string, ends []int, tail bool) {
-	model := map[string]string{}
-	models, ends = append(models, maps.Clone(model)), append(ends, 0)
+func referenceStates(log []byte) (states []referenceState, ends []int, tail bool) {
+	state := referenceState{map[string]referenceItem{}, map[string]string{}, map[string]bool{}}
+	states, ends = append(states, state), append(ends, 0)
 	chainedChecksum := uint32(0)
 	at := 0
 	for {
 		if len(log)-at < 12 {
-			return models, ends, true
+			return states, ends, true
 		}
 		length := binary.BigEndian.Uint32(log[at:])
 		if binary.BigEndian.Uint32(log[at+4:]) != ^length {
 			// A header that fails its complement check is a partially written one when only zeros follow it.
-			return models, ends, len(bytes.Trim(log[at+12:], "\x00")) == 0
+			return states, ends, len(bytes.Trim(log[at+12:], "\x00")) == 0
 		}
 		end := at + 12 + int(length)
 		if end > len(log) {
-			return models, ends, true
+			return states, ends, true
 		}
 		payload := log[at+12 : end]
 		checksum := crc32.Update(chainedChecksum, castagnoli, payload)
-		next := maps.Clone(model)
+		next := referenceState{maps.Clone(state.held), maps.Clone(state.values), maps.Clone(state.named)}
 		if checksum != binary.BigEndian.Uint32(log[at+8:]) || !referenceApply(next, payload) {
-			return models, ends, len(bytes.Trim(log[end:], "\x00")) == 0
+			return states, ends, len(bytes.Trim(log[end:], "\x00")) == 0
 		}
-		model, chainedChecksum, at = next, checksum, end
-		models, ends = append(models, model), append(ends, at)
+		state, chainedChecksum, at = next, checksum, end
+		states, ends = append(states, state), append(ends, at)
 	}
 }
 
+// referenceReplay returns the values that reads return after each valid record and marker of a log, with the
+// offsets and the tail of referenceStates.
+func referenceReplay(log []byte) (models []map[string]string, ends []int, tail bool) {
+	states, ends, tail := referenceStates(log)
+	for _, state := range states {
+		models = append(models, state.values)
+	}
+	return models, ends, tail
+}
+
 // referenceApply applies one payload's changes and reports whether the payload is well formed. A marker has
-// no payload. Each change starts with 0 for a put, 1 for a delete, or 2 for a compressed put, keeps its lengths
-// inside the payload. A compressed put's value is the inflation of its stored bytes under its dictionary.
-func referenceApply(model map[string]string, payload []byte) bool {
+// no payload. Each change starts with 0 for a put, 1 for a delete, or 2 for a compressed put, and keeps its lengths
+// inside the payload. A compressed put's stored bytes start with the 4 bytes of their dictionary's number.
+func referenceApply(state referenceState, payload []byte) bool {
 	if len(payload) == 0 {
 		return true
 	}
@@ -67,6 +95,31 @@ func referenceApply(model map[string]string, payload []byte) bool {
 		payload = payload[4+length:]
 		return content, true
 	}
+	// read sets the value that a read of a key returns. A compressed put reads when its dictionary is none or a put
+	// that the state holds, and its stored bytes inflate under that dictionary to at most 64 MiB.
+	read := func(key string) {
+		delete(state.values, key)
+		held, found := state.held[key]
+		if !found {
+			return
+		}
+		if !held.compressed {
+			state.values[key] = held.logged
+			return
+		}
+		var dictionary []byte
+		if number := held.logged[:4]; number != noDictionary {
+			dictionaryItem, found := state.held["\x00"+number]
+			if !found || dictionaryItem.compressed {
+				return
+			}
+			dictionary = []byte(dictionaryItem.logged)
+		}
+		inflated, err := io.ReadAll(io.LimitReader(flate.NewReaderDict(strings.NewReader(held.logged[4:]), dictionary), 64<<20+1))
+		if err == nil && len(inflated) <= 64<<20 {
+			state.values[key] = string(inflated)
+		}
+	}
 	for len(payload) > 0 {
 		tag := payload[0]
 		payload = payload[1:]
@@ -75,36 +128,30 @@ func referenceApply(model map[string]string, payload []byte) bool {
 			return false
 		}
 		if tag == 1 {
-			delete(model, string(key))
-			continue
-		}
-		if len(payload) < 8 {
-			return false
-		}
-		payload = payload[8:]
-		value, whole := field()
-		if !whole {
-			return false
-		}
-		if tag == 2 {
-			if len(value) < 4 {
+			delete(state.held, string(key))
+		} else {
+			if len(payload) < 8 {
 				return false
 			}
-			var dictionary []byte
-			if number := binary.BigEndian.Uint32(value); number != 0 {
-				held, found := model["\x00"+string(value[:4])]
-				if !found {
-					return false
+			payload = payload[8:]
+			logged, whole := field()
+			if !whole || tag == 2 && len(logged) < 4 {
+				return false
+			}
+			state.held[string(key)] = referenceItem{string(logged), tag == 2}
+			if tag == 2 && string(logged[:4]) != noDictionary {
+				state.named[string(logged[:4])] = true
+			}
+		}
+		read(string(key))
+		// A change of a dictionary changes the read of each value that names it.
+		if len(key) == 5 && key[0] == 0 {
+			for other, held := range state.held {
+				if held.compressed && held.logged[:4] == string(key[1:]) {
+					read(other)
 				}
-				dictionary = []byte(held)
 			}
-			inflated, err := io.ReadAll(io.LimitReader(flate.NewReaderDict(bytes.NewReader(value[4:]), dictionary), 64<<20+1))
-			if err != nil || len(inflated) > 64<<20 {
-				return false
-			}
-			value = inflated
 		}
-		model[string(key)] = string(value)
 	}
 	return true
 }
@@ -136,11 +183,17 @@ var validLog = sync.OnceValue(func() []byte {
 	return memory.volatile()["00000000.log"]
 })
 
-// replayed opens the store on one log and checks it against the reference. It requires an allocation
-// near the log's size, an error exactly when the reference finds damage, and otherwise the contents
-// of the valid records.
+// replayed opens the store on one log and checks it against the reference. It requires an allocation near the log's
+// size, an open error exactly for damage or a named dictionary that the last state lacks, and then a read error,
+// which it returns, exactly for a value that fails to read, and otherwise the contents of the valid records.
 func replayed(t *testing.T, log []byte) (map[string]string, error) {
-	models, _, tail := referenceReplay(log)
+	states, _, opens := referenceStates(log)
+	expected := states[len(states)-1]
+	for number := range expected.named {
+		if _, held := expected.held["\x00"+number]; !held {
+			opens = false
+		}
+	}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	store, err := openOn(newMemoryFileSystem(withLog(log)), "d")
@@ -149,20 +202,26 @@ func replayed(t *testing.T, log []byte) (map[string]string, error) {
 		t.Fatalf("open allocated %d bytes for a log of %d bytes", allocated, len(log))
 	}
 	if err != nil {
-		if tail {
-			t.Fatalf("open returned %v for a log that is whole after its %d valid records", err, len(models)-1)
+		if opens {
+			t.Fatalf("open returned %v for a log that is whole after its %d valid records and holds their dictionaries", err, len(states)-1)
 		}
 		return nil, err
 	}
-	if !tail {
-		t.Fatalf("open accepted a log that is damaged after %d valid records", len(models)-1)
+	if !opens {
+		t.Fatalf("open accepted a log that is damaged after %d valid records or lacks a dictionary of theirs", len(states)-1)
 	}
 	found, err := contents(store)
+	if len(expected.values) < len(expected.held) {
+		if err == nil {
+			t.Fatalf("the store read every value of %d valid records that hold a value that fails to read", len(states)-1)
+		}
+		return nil, err
+	}
 	if err != nil {
 		t.Fatalf("read after open: %v", err)
 	}
-	if expected := models[len(models)-1]; !maps.Equal(found, expected) {
-		t.Fatalf("the store holds %s and the %d records that verify hold %s", short(found), len(models)-1, short(expected))
+	if !maps.Equal(found, expected.values) {
+		t.Fatalf("the store holds %s and the %d records that verify hold %s", short(found), len(states)-1, short(expected.values))
 	}
 	return found, nil
 }
@@ -214,16 +273,36 @@ func TestWorkloadLogHoldsRawAndCompressedPuts(t *testing.T) {
 // FuzzReplayArbitraryPayloads gives the store records whose headers verify and whose payloads are arbitrary.
 // The fuzzer's bytes are a sequence of payloads, each after one byte that holds its length.
 func FuzzReplayArbitraryPayloads(f *testing.F) {
-	put := encodeRecord(1, []change{{key: "k", value: []byte("v"), version: 1}}, 0)
-	remove := encodeRecord(2, []change{{key: "k", isDelete: true}, {key: "l", value: nil, version: 2}}, 0)
-	var valid []byte
-	for _, record := range [][]byte{put, remove} {
-		valid = append(append(valid, byte(len(record)-headerBytes)), record[headerBytes:]...)
+	// prefixed returns the fuzzer's bytes for the payloads of commits, each of which holds under 256 bytes.
+	prefixed := func(commits ...[]change) (prefixedPayloads []byte) {
+		for i, changes := range commits {
+			record := encodeRecord(uint64(i+1), changes, 0)
+			prefixedPayloads = append(append(prefixedPayloads, byte(len(record)-headerBytes)), record[headerBytes:]...)
+		}
+		return prefixedPayloads
 	}
+	valid := prefixed([]change{{key: "k", value: []byte("v"), version: 1}}, []change{{key: "k", isDelete: true}, {key: "l", value: nil, version: 2}})
 	f.Add(valid)
 	f.Add(append(valid, 0))
 	f.Add([]byte{14, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 'k'})
 	f.Add([]byte{0, 1, 2, 5, 1, 0, 0, 0, 9})
+	// Each of the next six logs holds value, a compressed put that names the dictionary 7. The log lacks that dictionary,
+	// stores it later, deletes it, replaces it, or holds it as a compressed put. The two logs after them hold stored bytes
+	// that fail to inflate, and the second of those is the fuzzer's input, which names a dictionary that it lacks.
+	dictionary := change{key: dictionaryKey(7), value: compressible(100), version: 1}
+	stored := bytes.NewBuffer([]byte{0, 0, 0, 7})
+	deflater, _ := flate.NewWriterDict(stored, flate.BestCompression, dictionary.value)
+	deflater.Write(dictionary.value)
+	deflater.Close()
+	value := []change{{key: "a", storedBytes: stored.Bytes(), version: 1}}
+	f.Add(prefixed(value))
+	f.Add(prefixed(value, []change{{key: "a", isDelete: true}}))
+	f.Add(prefixed(value, []change{dictionary}))
+	f.Add(prefixed([]change{dictionary}, value, []change{{key: dictionary.key, isDelete: true}}))
+	f.Add(prefixed([]change{dictionary}, value, []change{{key: dictionary.key, value: bytes.ToUpper(dictionary.value), version: 3}}))
+	f.Add(prefixed([]change{{key: dictionary.key, storedBytes: storedFrom(dictionary.value), version: 1}}, value))
+	f.Add(prefixed([]change{{key: "a", storedBytes: []byte{0, 0, 0, 0, 0xff}, version: 1}}))
+	f.Add([]byte("000000000\x02\x00\x00\x00\x0000000000\x00\x00\x00\x100000000000000000"))
 	f.Fuzz(func(t *testing.T, prefixedPayloads []byte) {
 		var log []byte
 		chainedChecksum := uint32(0)

@@ -79,7 +79,7 @@ A dictionary is bytes that deflate treats as text that came before a value, so a
 
 A commit compresses its values with the highest-numbered dictionary that the commits before it stored, and with none while the store holds none. A commit that stores a dictionary compresses its own values with the earlier one. A read finds the dictionary that a compressed put names by that put's number and reads it once. A value keeps the dictionary that compressed it until a later put replaces the value.
 
-`Open` returns the damage error when a replayed compressed put names a dictionary that the store lacks. A read of a value whose dictionary is damaged returns the damaged-value error. The store keeps the keys that start with a zero byte for its own records.
+`Open` returns the damage error when a replayed compressed put names a dictionary that the store lacks after the replay. That covers a put in a last record without its marker: a commit compresses only with a dictionary that the store holds, and a torn record fails its checksum, so every record that a power cut leaves whole names a dictionary that the store holds. A read of a value whose dictionary is damaged returns the damaged-value error. The store keeps the keys that start with a zero byte for its own records.
 
 ## How a Read Works
 
@@ -107,7 +107,7 @@ When the root's segment and every later one are absent, `Open` removes the earli
 
 - The last segment ends inside a header or inside the payload that a header states. That is a commit that a power cut interrupted.
 - A header's two length fields disagree. When only zero bytes follow that header, a length reached the disk without its bytes, which is also an interrupted commit. Any other byte after it is damage.
-- A payload fails its checksum or holds a change that the format excludes. [Commits](#commits) says which of these are interrupted commits and which are damage.
+- A payload fails its checksum, or it holds a type byte above 2, a field that runs past its end, or a compressed put with fewer than 4 stored bytes. [Commits](#commits) says which of these are interrupted commits and which are damage.
 - A segment before the last one ends anywhere but at a marker, which is damage.
 - A read fails. `Open` returns the error.
 
