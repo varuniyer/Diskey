@@ -25,8 +25,11 @@ import (
 )
 
 // listenOn returns the listener of a flag's address, or of the inherited socket that fd/N names. With local it
-// stops the program with refusalFormat for an address that other machines reach.
-func listenOn(flagName, listen string, local bool, refusalFormat string) net.Listener {
+// stops the program for an address that other machines reach, under a message that starts with messagePrefix.
+func listenOn(flagName, listen string, local bool, messagePrefix string) net.Listener {
+	refuse := func() {
+		log.Fatalf("%s%s names a loopback address with a port, or fd/N of a Unix socket or a loopback socket, and it names %s.", messagePrefix, flagName, listen)
+	}
 	if number, inherited := strings.CutPrefix(listen, "fd/"); inherited {
 		descriptor, err := strconv.ParseUint(number, 10, 31)
 		if err != nil {
@@ -42,7 +45,7 @@ func listenOn(flagName, listen string, local bool, refusalFormat string) net.Lis
 		switch address := listener.Addr().(type) {
 		case *net.TCPAddr:
 			if local && !address.AddrPort().Addr().Unmap().IsLoopback() {
-				log.Fatalf(refusalFormat, listen)
+				refuse()
 			}
 		case *net.UnixAddr:
 			if address.Net != "unix" {
@@ -56,7 +59,7 @@ func listenOn(flagName, listen string, local bool, refusalFormat string) net.Lis
 	if local {
 		address, err := netip.ParseAddrPort(listen)
 		if err != nil || !address.Addr().IsLoopback() {
-			log.Fatalf(refusalFormat, listen)
+			refuse()
 		}
 	}
 	listener, err := net.Listen("tcp", listen)
@@ -145,13 +148,11 @@ func main() {
 		}}
 	}
 	// Without a certificate the server speaks plain text, which only a Unix socket or a loopback address may carry.
-	listener := listenOn("-listen", *listen, configuration == nil,
-		"Without -certificate and -key, -listen names a loopback address with a port, or fd/N of a Unix socket or a loopback socket, and it names %s.")
+	listener := listenOn("-listen", *listen, configuration == nil, "Without -certificate and -key, ")
 	var metricsListener net.Listener
 	if *metricsListen != "" {
 		// The metrics go out as plain text to every process that reaches the socket.
-		metricsListener = listenOn("-metrics-listen", *metricsListen, true,
-			"-metrics-listen names a loopback address with a port, or fd/N of a Unix socket or a loopback socket, and it names %s.")
+		metricsListener = listenOn("-metrics-listen", *metricsListen, true, "")
 	}
 	if configuration != nil {
 		listener = tls.NewListener(listener, configuration)
