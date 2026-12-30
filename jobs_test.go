@@ -10,9 +10,14 @@ import (
 	"crypto/x509"
 	"math/big"
 	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/varuniyer/Diskey/client"
 )
 
 // newJob returns the TLS configuration of a job with a key of its own.
@@ -163,5 +168,91 @@ func TestTheServerRefusesAJobPastItsMaximum(t *testing.T) {
 		} else if time.Now().After(deadline) {
 			t.Fatalf("after a job ended the waiting one is answered with %q, %v", reply, err)
 		}
+	}
+}
+
+// TestTheBinaryForwardsAJobsConnection runs the three programs that a deployment runs, and a second local connection
+// that waits for the first.
+func TestTheBinaryForwardsAJobsConnection(t *testing.T) {
+	built, directory := buildBinary(t), t.TempDir()
+	if printed, err := exec.Command(built, "make-job-keys", "-to", directory).CombinedOutput(); err != nil {
+		t.Fatalf("make-job-keys failed: %v\n%s", err, printed)
+	}
+	if printed, err := exec.Command(built, "make-job-keys", "-to", directory).CombinedOutput(); err == nil {
+		t.Fatalf("a second make-job-keys replaced the keys: %s", printed)
+	}
+	hash, err := hashPassword(adminPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashFile := filepath.Join(directory, "hash")
+	if err := os.WriteFile(hashFile, []byte(hash), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobsAddress := free.Addr().String()
+	free.Close()
+	_, address := runBinary(t, built, "-data-directory", filepath.Join(directory, "data"), "-admin-password-hash", hashFile,
+		"-jobs-listen", jobsAddress, "-server-keys", filepath.Join(directory, "server-keys"))
+	newProject(t, address, nil, "one")
+	forwarder := exec.Command(built, "forward", "-server", jobsAddress, "-job-keys", filepath.Join(directory, jobKeysName), "-listen", "127.0.0.1:0")
+	logged, err := forwarder.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := forwarder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		forwarder.Process.Kill()
+		forwarder.Wait()
+	})
+	line := make([]byte, 256)
+	read, err := logged.Read(line)
+	_, after, found := strings.Cut(string(line[:read]), "forwards ")
+	local, _, _ := strings.Cut(after, " to ")
+	if err != nil || !found {
+		t.Fatalf("the forwarder's first log line is %q, %v", line[:read], err)
+	}
+	first, err := client.Dialer{}.Dial(local, "one", "one password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A value of 5 MiB crosses many TLS records in each direction.
+	large := bytes.Repeat([]byte("0123456789abcdef"), 5<<16)
+	if _, err := first.Put([]byte("k"), large); err != nil {
+		t.Fatal(err)
+	}
+	second := make(chan error, 1)
+	go func() {
+		next, err := client.Dialer{}.Dial(local, "one", "one password")
+		if err == nil {
+			defer next.Close()
+			var entry client.Entry
+			if entry, _, err = next.Get([]byte("k")); err == nil && !bytes.Equal(entry.Value, large) {
+				err = net.ErrClosed
+			}
+		}
+		second <- err
+	}()
+	select {
+	case err := <-second:
+		t.Fatalf("a second local connection was served beside the first: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := first.Put([]byte("other"), nil); err != nil {
+		t.Fatalf("the waiting connection ended the first: %v", err)
+	}
+	first.Close()
+	select {
+	case err := <-second:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the second local connection still waits after the first ended")
 	}
 }

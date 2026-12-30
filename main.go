@@ -1,7 +1,7 @@
 //go:build linux && (arm64 || amd64)
 
 // Command diskey serves a store's keys and values over TCP or a Unix socket. Its commands are "hash", which
-// prints a password's hash, "backup", "verify", and "make-job-keys".
+// prints a password's hash, "backup", "verify", "make-job-keys", and "forward".
 package main
 
 import (
@@ -86,6 +86,10 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "make-job-keys" {
 		makeJobKeysCommand(os.Args[2:])
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "forward" {
+		forwardCommand(os.Args[2:])
 		return
 	}
 	data := flag.String("data-directory", "", "The server keeps the store in this directory.")

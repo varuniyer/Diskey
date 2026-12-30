@@ -42,13 +42,14 @@ With `-jobs-listen` the server opens a port for jobs beside the one of `-listen`
 ```
 diskey make-job-keys -to keys
 diskey -data-directory /var/lib/diskey -admin-password-hash admin-password-hash -jobs-listen 192.0.2.1:7002 -server-keys keys/server-keys
+diskey forward -server 192.0.2.1:7002 -job-keys job-keys -listen 127.0.0.1:7001
 ```
 
 `diskey make-job-keys` writes two files of one line each. `server-keys` stays with the server, and `job-keys` goes to every job as its secret. Each line starts with its file's name and then holds the 32-byte seed of an ML-DSA-65 key and the SHA-256 of the other end's public key, both in base64. The key of `job-keys` signs the jobs' certificates.
 
-Each job makes a key pair of its own and signs itself a certificate over it with the key of `job-keys`. It sends that certificate and then the authority's. The server checks them when a connection starts.
+`diskey forward` runs beside the job. It makes a key pair in memory at its start, and signs itself a certificate for each connection, which is valid for an hour from then. The server checks a certificate only when a connection starts, so a connection may last longer. The job's client connects to the forwarder's loopback address over plain TCP and logs in with its project's password.
 
-A job holds one connection. When a key that has a connection opens another, the server closes the earlier one, so a job that lost its network connects again at once. [Limits](limits.md#server) states how many jobs the server admits.
+A job holds one connection. The forwarder serves one local connection at a time, and a second one waits until the first ends. When a key that has a connection opens another, the server closes the earlier one, so a job that lost its network connects again at once. [Limits](limits.md#server) states how many jobs the server admits.
 
 The port takes TLS 1.3 alone, with the key exchange X25519MLKEM768. Both ends' certificates hold ML-DSA-65 keys and signatures, and each end knows the other's key by its SHA-256, whatever name or address the other has. The server refuses a job's certificate over another type of key than ML-DSA, and it refuses the names `admin` and `backup` on this port from every address.
 
@@ -81,5 +82,5 @@ After each commit the goroutine starts a checkpoint beside later commits when on
 
 ## Commands
 
-`diskey backup -data-directory DIRECTORY -to DIRECTORY` writes a backup of a store's directory into an empty directory, `diskey backup -from HOST:PORT -password-file FILE -to DIRECTORY` takes one from a running server (see [Network Backup](backup.md#network-backup)), and `diskey verify DIRECTORY` checks a backup (see [Backup](backup.md)). `diskey hash` prints a password hash (see [Credentials](credentials.md)). `diskey make-job-keys -to DIRECTORY` makes the keys of [Jobs](#jobs).
+`diskey backup -data-directory DIRECTORY -to DIRECTORY` writes a backup of a store's directory into an empty directory, `diskey backup -from HOST:PORT -password-file FILE -to DIRECTORY` takes one from a running server (see [Network Backup](backup.md#network-backup)), and `diskey verify DIRECTORY` checks a backup (see [Backup](backup.md)). `diskey hash` prints a password hash (see [Credentials](credentials.md)). `diskey make-job-keys` and `diskey forward` serve [Jobs](#jobs).
 
