@@ -1,4 +1,4 @@
-//go:build linux && (arm64 || amd64)
+//go:build darwin || (linux && (arm64 || amd64))
 
 // Command diskey serves a store's keys and values over TCP or a Unix socket. Its commands are "hash", which
 // prints a password's hash, "backup", "verify", "make-job-keys", and "forward".

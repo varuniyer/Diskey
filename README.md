@@ -12,23 +12,29 @@ I wanted a key-value server whose own source decides which system calls it may m
 
 ## Quickstart
 
-You need Go, Python, a checkout of this repository, and a checkout of my PBKDF2-passwords repository beside it. The steps run the server on a loopback address over plain TCP (see [Server](docs/server.md) for TLS).
+You need git, Go 1.27 or later, and Python 3.13. The server builds for macOS and for Linux on arm64 and amd64. The steps run the server on a loopback address over plain TCP (see [Server](docs/server.md) for TLS).
 
-1. Build the server and hash an administrative password, which `diskey hash` reads from your terminal with the echo off (see [Credentials](docs/credentials.md)):
+1. Clone this repository and my PBKDF2-passwords repository beside each other, because the build reads `../PBKDF2-passwords`:
+   ```
+   git clone https://github.com/varuniyer/PBKDF2-passwords
+   git clone https://github.com/varuniyer/Diskey
+   cd Diskey
+   ```
+2. Build the server and hash an administrative password, which `diskey hash` reads from your terminal with the echo off (see [Credentials](docs/credentials.md)):
    ```
    go build -o diskey
    ./diskey hash > admin-password-hash
    ```
-2. Start the server on a new directory. Its first log line names `127.0.0.1:7001`:
+3. Start the server on a new directory. Its first log line names `127.0.0.1:7001`:
    ```
    mkdir data
    ./diskey -data-directory data -admin-password-hash admin-password-hash
    ```
-3. Install the Python client from the checkout. `pip install "git+https://github.com/varuniyer/Diskey@<commit>#subdirectory=clients/python"` installs it from a commit without a checkout:
+4. Install the Python client from the checkout in a second terminal. `pip install "git+https://github.com/varuniyer/Diskey@<commit>#subdirectory=clients/python"` installs it from a commit without a checkout:
    ```
    pip install ./clients/python
    ```
-4. In Python, create a project's credential as `admin`, then write and read a key as the project (see [Protocol](docs/protocol.md) for every operation):
+5. In Python, create a project's credential as `admin`, then write and read a key as the project (see [Protocol](docs/protocol.md) for every operation):
    ```python
    import getpass
    import diskey
