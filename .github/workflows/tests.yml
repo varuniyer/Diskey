@@ -1,0 +1,53 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: Diskey
+jobs:
+  linux:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      # go.mod names the two other repositories as directories beside this one.
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Diskey
+          persist-credentials: false
+      - &checkout-passwords
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: varuniyer/PBKDF2-passwords
+          path: PBKDF2-passwords
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: varuniyer/Go-CI-checks
+          path: Go-CI-checks
+          persist-credentials: false
+      - &take-newest-go
+        run: |
+          GOTOOLCHAIN=$(curl --fail --silent --show-error 'https://go.dev/VERSION?m=text' | head -n 1)
+          echo "GOTOOLCHAIN=$GOTOOLCHAIN" >> "$GITHUB_ENV"
+      - run: go vet ./...
+      - run: |
+          go run ./clients/python/fetch-python "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/python3" -m venv "$RUNNER_TEMP/environment"
+          "$RUNNER_TEMP/environment/bin/pip" install --quiet ./clients/python pydantic
+      - run: go test -timeout 50m ./...
+        env:
+          DISKEY_PYTHON: ${{ runner.temp }}/environment/bin/python
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *checkout-passwords
+      - *take-newest-go
+      - run: go build -o diskey
