@@ -150,7 +150,7 @@ The server gives the key's lease to the owner when the project lacks the key, th
 
 The server reads its clock once for all the writes that it commits together, so every lease of a commit counts from one instant. A client compares the expiries that the server returned with each other, and it leaves its own clock out of every comparison.
 
-The key's value is the expiry in 8 bytes and then the owner, which a Get returns and a Put or a Delete replaces. The reply is Invalid when the key holds a value of fewer than 8 bytes.
+The key's value is the expiry in 8 bytes and then the owner, which a Get returns and a Put or a Delete replaces. The key and its value stay in the store after the lease expires. The reply is Invalid when the key holds a value of fewer than 8 bytes.
 
 ## Range Delete, Operation 10
 

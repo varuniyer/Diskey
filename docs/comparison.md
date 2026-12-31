@@ -21,7 +21,7 @@ A row is one fact. A cell is ✅ only when a primary source documents the fact a
 
 - Version with a read means that a read of a key returns the key's version.
 - Read of several keys means that one request reads several keys that the caller names, and the reply shows which of them lack a value.
-- Unchanged value left out means that a read names the version of the key that the client holds, and the reply omits the value while the key has that version.
+- Unchanged value left out means that a read states which version of the key the client holds, and the reply omits the value while the key has that version.
 - Snapshot reads means that a client reads the store as it was at one moment through several requests, each answered before the next is sent.
 - Watch means that a client receives the later changes to keys or ranges that it names, without reading those keys again.
 
@@ -53,10 +53,10 @@ A row is one fact. A cell is ✅ only when a primary source documents the fact a
 - Write returns the previous value means that a write returns the value that it replaced, in its own reply. A store whose compare-and-swap alone returns it counts, and its Words column names the limit.
 - Lists and sets means that a value can be a list or a set, and one request changes an element of it.
 
-### Leases
+### Expiry
 
-- Put with a time to live means that one write sets the key's time to live.
-- Expiry instant in the reply means that the reply gives the instant at which the lease expires.
+- Put with a time to live means that one write sets the key's time to live, after which the server removes the key.
+- Expiry instant in the reply means that the reply to a request that sets an expiry gives its instant.
 
 ### Servers
 
@@ -113,7 +113,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Delete of a range | ✅ | [Protocol](protocol.md), Range Delete, Operation 10, the start and end keys, and one request deletes at most the cap of [Limits](limits.md) |
 | Write returns the previous value | ✅ | [Protocol](protocol.md), Put Returning Previous, Operation 12, and Delete Returning Previous, Operation 13, the previous value in the OK reply |
 | Lists and sets | ❌ | [Protocol](protocol.md#keys-and-versions), a value is arbitrary bytes |
-| Put with a time to live | ✅ | [Protocol](protocol.md), Lease, Operation 8, the duration |
+| Put with a time to live | ❌ | [Protocol](protocol.md), Lease, Operation 8, whose key stays in the store after the lease expires |
 | Expiry instant in the reply | ✅ | [Protocol](protocol.md), Lease, Operation 8, the OK reply |
 | A copy that follows writes | ❌ | [Protocol](protocol.md), in which a server sends its store to a network backup alone, when the backup asks |
 | Backup over the network | ✅ | [Backup](backup.md#network-backup), `diskey backup -from` |
@@ -130,7 +130,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | --- | --- | --- | --- |
 | Version with a read | ✅ | [kv.proto L13](https://github.com/etcd-io/etcd/blob/v3.7.5/api/mvccpb/kv.proto#L13) | `version` and `mod_revision` in `KeyValue` |
 | Read of several keys | ✅ | [rpc.proto L70](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L70) and [config.go L64](https://github.com/etcd-io/etcd/blob/v3.7.5/server/embed/config.go#L64) | `Txn` with a `request_range` for each key, at most 128 operations by default |
-| Unchanged value left out | ❌ | [rpc.proto L488](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L488) | `min_mod_revision` is documented as a filter of keys alone |
+| Unchanged value left out | ✅ | [rpc.proto L488](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L488) | `min_mod_revision` at one above the held `mod_revision`, where "all keys with lesser mod revisions will be filtered away" |
 | Snapshot reads | ✅ | [rpc.proto L463](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L463) | `RangeRequest.revision`, "the point-in-time of the key-value store to use for the range", until the revision is compacted |
 | Watch | ✅ | [rpc.proto L98](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L98) | `Watch` |
 | Range scan | ✅ | [rpc.proto L450](https://github.com/etcd-io/etcd/blob/v3.7.5/api/etcdserverpb/rpc.proto#L450) | `key` and `range_end` |

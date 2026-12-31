@@ -2,7 +2,7 @@
 
 <p><img src="docs/logo.svg" alt="The logo shows a blue floppy disk with a gold key on its label." height="220"></p>
 
-Diskey is a key-value store written in Go. It keeps its keys and values in a B+tree on disk behind a write-ahead log, and its code imports Go's standard library and my PBKDF2-passwords package alone. A server puts the store on a network for several projects, each with a credential that reaches only its own keys, and a Go client and a Python client speak to it. Beyond get, put, and delete, it offers range scan and range delete, scans without values, counts of keys and counts grouped by a delimiter or a length, multi-key writes that apply together, put and delete that return the previous value, add in the batch, conditions on a key's version, its value, or a range, put with a time to live, a request for the last sequence number, and reads from a held snapshot. It can serve Prometheus metrics.
+Diskey is a key-value store written in Go. It keeps its keys and values in a B+tree on disk behind a write-ahead log, and its code imports Go's standard library and my PBKDF2-passwords package alone. A server puts the store on a network for several projects, each with a credential that reaches only its own keys, and a Go client and a Python client speak to it. Beyond get, put, and delete, it offers range scan and range delete, scans without values, counts of keys and counts grouped by a delimiter or a length, multi-key writes that apply together, put and delete that return the previous value, add in the batch, conditions on a key's version, its value, or a range, a lease that one owner holds until it expires, a request for the last sequence number, and reads from a held snapshot. It can serve Prometheus metrics.
 
 The server compresses values of 256 bytes or more with deflate by default. A client's read set commits a transaction's writes only while every read still holds. Diskey runs as one server on one machine, and a backup over the network copies its store to another machine. The tests check that an acknowledged commit survives a power cut, on a model of the disk and on ext4 and XFS. Its memory holds a node cache and the changes since the last checkpoint.
 
@@ -51,7 +51,7 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 | --- | --- | --- | --- | --- | --- | --- |
 | Version with a read | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ |
 | Read of several keys | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
-| Unchanged value left out | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Unchanged value left out | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Snapshot reads | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Watch | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
@@ -89,11 +89,11 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 | Write returns the previous value | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Lists and sets | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
 
-### Leases
+### Expiry
 
 | Row | Diskey | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
 | --- | --- | --- | --- | --- | --- | --- |
-| Put with a time to live | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
+| Put with a time to live | ❌ | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Expiry instant in the reply | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 
 ### Servers
@@ -109,7 +109,7 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 | Data larger than memory | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ |
 | Prometheus metrics | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ |
 
-Among etcd, FoundationDB, TiKV, Amazon DynamoDB, and Valkey at the versions listed, only Diskey has ✅ in the rows for unchanged value left out, count grouped by a delimiter, count grouped by a length, and expiry instant in the reply.
+Among etcd, FoundationDB, TiKV, Amazon DynamoDB, and Valkey at the versions listed, only Diskey has ✅ in the rows for count grouped by a delimiter, count grouped by a length, and expiry instant in the reply.
 
 ## Benchmark
 
