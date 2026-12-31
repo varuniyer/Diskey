@@ -7,7 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	pbkdf2passwords "PBKDF2-passwords"
+	pbkdf2passwords "github.com/varuniyer/PBKDF2-passwords"
 )
 
 // adminName is the administrative credential's name, and backupName is the name of the credential that

@@ -14,9 +14,10 @@ I wanted a key-value server whose own source decides which system calls it may m
 
 You need git, Go 1.27 or later, and Python 3.13. The server builds for macOS and for Linux on arm64 and amd64. The steps run the server on a loopback address over plain TCP (see [Server](docs/server.md) for TLS).
 
-1. Clone this repository and my PBKDF2-passwords repository beside each other, because the build reads `../PBKDF2-passwords`:
+`go install github.com/varuniyer/Diskey@latest` installs the server without a checkout. Go names that binary `Diskey`, after the module's path, and it takes the arguments of the steps' `./diskey`.
+
+1. Clone this repository:
    ```
-   git clone https://github.com/varuniyer/PBKDF2-passwords
    git clone https://github.com/varuniyer/Diskey
    cd Diskey
    ```

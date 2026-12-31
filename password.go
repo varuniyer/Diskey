@@ -3,7 +3,7 @@ package main
 import (
 	"errors"
 
-	pbkdf2passwords "PBKDF2-passwords"
+	pbkdf2passwords "github.com/varuniyer/PBKDF2-passwords"
 )
 
 // hashIterations is a variable so that a test can lower it.

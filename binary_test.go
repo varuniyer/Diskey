@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"PBKDF2-passwords/pseudoterminal"
+	"github.com/varuniyer/PBKDF2-passwords/pseudoterminal"
 )
 
 // buildBinary compiles the server into a new directory and returns the binary's path.

@@ -1,2 +1,6 @@
 github.com/anishathalye/porcupine v1.3.1 h1:fBZ4/NGNPnIDdd6xNtrNk9/GiEQ0L4FO5+scINN+t0E=
 github.com/anishathalye/porcupine v1.3.1/go.mod h1:WM0SsFjWNl2Y4BqHr/E/ll2yY1GY1jqn+W7Z/84Zoog=
+github.com/varuniyer/Go-CI-checks v0.0.0-20261231230828-1e2470cc928c h1:KWuIWugH3POQza3msIj1+mc8nhu5T804+2ibi3Osd3w=
+github.com/varuniyer/Go-CI-checks v0.0.0-20261231230828-1e2470cc928c/go.mod h1:dL5jVvrlM/uagMlBKOGlwuyXzz34nncm0t44CQYUv90=
+github.com/varuniyer/PBKDF2-passwords v0.0.0-20261231230912-fad2bc4393b5 h1:qzgDR9Zpw3u+o2F7J9KfWZixHGIK6HaGrlJXMiepKSw=
+github.com/varuniyer/PBKDF2-passwords v0.0.0-20261231230912-fad2bc4393b5/go.mod h1:ACZM+xmQV8cuCBguOZucMiVdk/HkbJAKC5gM5s11ae8=

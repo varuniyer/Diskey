@@ -19,7 +19,7 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	pbkdf2passwords "PBKDF2-passwords"
+	pbkdf2passwords "github.com/varuniyer/PBKDF2-passwords"
 
 	"github.com/varuniyer/Diskey/store"
 )

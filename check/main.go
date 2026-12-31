@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	gocichecks "Go-CI-checks"
+	gocichecks "github.com/varuniyer/Go-CI-checks"
 )
 
 func runInOrder(log io.Writer, repository string, env []string, commands ...[]string) error {
@@ -23,8 +23,8 @@ func runInOrder(log io.Writer, repository string, env []string, commands ...[]st
 // repositoryName names the copy of the checkout in the work directory.
 const repositoryName = "repository"
 
-// passwordsModule is the module that go.mod replaces with the directory of its name beside the repository.
-const passwordsModule = "PBKDF2-passwords"
+// passwordsDirectory is the checkout of PBKDF2-passwords beside the repository (see docs/layout.md).
+const passwordsDirectory = "PBKDF2-passwords"
 
 // The unprivileged checks write these under the work directory, and the power-cut tests read them.
 func repositoryIn(work string) string    { return filepath.Join(work, repositoryName) }
@@ -54,7 +54,7 @@ func unprivilegedChecks(work string) error {
 			if err := gocichecks.Run(log, repository, nil, "go", "vet", "./..."); err != nil {
 				return err
 			}
-			if err := gocichecks.OutsideImports(log, repository, nil, []string{passwordsModule}, "."); err != nil {
+			if err := gocichecks.OutsideImports(log, repository, nil, []string{"github.com/varuniyer/" + passwordsDirectory}, "."); err != nil {
 				return err
 			}
 			return gocichecks.Run(log, repository, nil, "go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./...")
@@ -144,7 +144,7 @@ func main() {
 		if len(os.Args) == 3 && os.Args[1] == unprivilegedFlag {
 			return unprivilegedChecks(os.Args[2])
 		}
-		work, err := gocichecks.WorkDirectory(map[string]string{repositoryName: ".", passwordsModule: "../" + passwordsModule})
+		work, err := gocichecks.WorkDirectory(map[string]string{repositoryName: ".", passwordsDirectory: "../" + passwordsDirectory})
 		if work != "" {
 			defer os.RemoveAll(work)
 		}
