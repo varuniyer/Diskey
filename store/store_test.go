@@ -182,6 +182,38 @@ func TestOpenReplaysTheSegmentsFromTheCheckpointOn(t *testing.T) {
 	}
 }
 
+// TestEachSegmentAfterTheFirstStartsWithAMarker checks the segment that a checkpoint starts, and then the segment that
+// an open finds empty, as a crash during the rotation leaves it.
+func TestEachSegmentAfterTheFirstStartsWithAMarker(t *testing.T) {
+	memory := newMemoryFileSystem(nil)
+	store, err := openOn(memory, "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, store, "a", []byte("v"))
+	marker := encodeMarker(store.chainedChecksum)
+	if err := store.Checkpoint(); err != nil {
+		t.Fatal(err)
+	}
+	files := memory.volatile()
+	if held := files["00000001.log"]; !bytes.Equal(held, marker) {
+		t.Errorf("the checkpoint's segment holds %x in place of the marker %x", held, marker)
+	}
+	files["00000001.log"] = nil
+	reopened := newMemoryFileSystem(files)
+	if store, err = openOn(reopened, "d"); err != nil {
+		t.Fatal(err)
+	}
+	if held := reopened.volatile()["00000001.log"]; !bytes.Equal(held, marker) {
+		t.Errorf("the reopened segment holds %x in place of the marker %x", held, marker)
+	}
+	put(t, store, "b", []byte("v"))
+	if store, err = openOn(newMemoryFileSystem(reopened.volatile()), "d"); err != nil {
+		t.Fatal(err)
+	}
+	requireGet(t, store, "b", "v", 2)
+}
+
 // TestOpenRefusesALogWithoutATree opens a log that holds commits and has no tree.
 func TestOpenRefusesALogWithoutATree(t *testing.T) {
 	log, _ := twoRecords()

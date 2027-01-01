@@ -15,7 +15,7 @@ The log is a sequence of records in numbered files, its segments. A segment's na
 
 The checksum runs on across segments, so a segment's first record continues from the last record of the segment before it. A record therefore verifies only at its own place in its own history, and a copied, moved, or removed record fails the check of the record that follows it.
 
-A record with an empty payload is a marker. Every other payload is one commit:
+A record with an empty payload is a marker. Each segment after the first starts with one, so a store with a checkpoint always has a log that holds bytes. Every other payload is one commit:
 
 | Bytes | Field |
 | --- | --- |
@@ -93,7 +93,7 @@ A write or a sync of the log that fails, a sync of a checkpoint that fails, and 
 
 ## Checkpoints
 
-A checkpoint is due once the changes in memory, or the current segment, reach `-checkpoint-bytes`. It starts the next segment, syncs the directory, and freezes the changes in memory, while commits go on into the new segment. It then writes the large values to a new value file and the changed nodes to pages that the last checkpoint leaves unused, so that checkpoint stays whole until the new one is durable. It syncs the value file and the directory, then the tree, writes the new root into the other slot, and syncs the tree again. The pages that the new tree no longer uses join the free list, and later checkpoints write over them. The tree's file only grows. Once the reads and copies of earlier trees end, later checkpoints write over the free pages, so the file stays near the size of its largest tree plus the pages that one checkpoint replaces. A node under a quarter of a page joins a sibling.
+A checkpoint is due once the changes in memory, or the current segment, reach `-checkpoint-bytes`. It starts the next segment with a marker, syncs the segment and the directory, and freezes the changes in memory, while commits go on into the new segment. It then writes the large values to a new value file and the changed nodes to pages that the last checkpoint leaves unused, so that checkpoint stays whole until the new one is durable. It syncs the value file and the directory, then the tree, writes the new root into the other slot, and syncs the tree again. The pages that the new tree no longer uses join the free list, and later checkpoints write over them. The tree's file only grows. Once the reads and copies of earlier trees end, later checkpoints write over the free pages, so the file stays near the size of its largest tree plus the pages that one checkpoint replaces. A node under a quarter of a page joins a sibling.
 
 A commit waits for the checkpoint once the changes in memory reach twice the bound, so a failing checkpoint stops commits before memory grows further.
 
@@ -115,6 +115,6 @@ A directory without a root may hold only what a crash during the first open leav
 - A segment before the last one ends anywhere but at a marker, which is damage.
 - A read fails. `Open` returns the error.
 
-A replay that passes `-checkpoint-bytes` of changes writes a checkpoint between two segments, so the changes stay bounded. For an interrupted commit `Open` truncates the segment to the end of the last whole record, syncs it, appends a marker when the last record lacks one, syncs it again, and syncs the directory. A whole record without its marker is a commit that a power cut interrupted between its two syncs. `Open` keeps it.
+A replay that passes `-checkpoint-bytes` of changes writes a checkpoint between two segments, so the changes stay bounded. When the last segment is empty and its number is above 0, `Open` appends the marker that starts it. For an interrupted commit `Open` truncates the segment to the end of the last whole record, syncs it, appends a marker when the last record lacks one, syncs it again, and syncs the directory. A whole record without its marker is a commit that a power cut interrupted between its two syncs. `Open` keeps it.
 
 `Open` reads the roots, the meta data, and the nodes that its dictionary checks and checkpoints need, so damage elsewhere in the tree shows when a read reaches it and when `diskey verify` reads the whole tree.

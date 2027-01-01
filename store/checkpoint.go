@@ -346,7 +346,7 @@ func (store *Store) reclaim() error {
 }
 
 // rotate moves the log to segment and freezes the changes so far. The caller holds checkpointing and writing, and
-// the log ends at a marker. The store refuses commits after a failed sync of the new segment's name.
+// the log ends at a marker. The store refuses commits after a failed write or sync of the new segment.
 func (store *Store) rotate(segment uint32) error {
 	if store.failed != nil {
 		return store.failed
@@ -355,14 +355,21 @@ func (store *Store) rotate(segment uint32) error {
 	if err != nil {
 		return err
 	}
-	if err := store.files.SyncDirectory(store.directory); err != nil {
+	// The marker is durable before a root names the segment, so a store with a checkpoint has a log that holds bytes.
+	if _, err = opened.Write(encodeMarker(store.chainedChecksum)); err == nil {
+		err = opened.Sync()
+	}
+	if err == nil {
+		err = store.files.SyncDirectory(store.directory)
+	}
+	if err != nil {
 		opened.Close()
 		store.failed = err
 		return err
 	}
 	store.reading.Lock()
 	ended := store.log
-	store.log, store.segment, store.size = opened, segment, 0
+	store.log, store.segment, store.size = opened, segment, headerBytes
 	store.reading.Unlock()
 	if err := ended.Close(); err != nil {
 		return err

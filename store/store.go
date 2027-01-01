@@ -305,8 +305,9 @@ func (store *Store) load() (err error) {
 			return err
 		}
 		// A crash between a commit's sync and its marker leaves a whole record at the end, which is kept.
-		// The marker follows a sync here too, because the record may be in the page cache alone.
-		if !store.marked {
+		// The marker follows a sync here too, because the record may be in the page cache alone. A crash during a
+		// rotation leaves a later segment without the marker that starts it.
+		if !store.marked || store.size == 0 && segment > 0 {
 			if _, err := logFile.Write(encodeMarker(store.chainedChecksum)); err != nil {
 				return err
 			}
