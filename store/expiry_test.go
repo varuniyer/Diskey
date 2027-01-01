@@ -2,7 +2,9 @@ package store
 
 import (
 	"bytes"
+	"fmt"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"testing"
 )
@@ -66,6 +68,140 @@ func TestAKeysExpiryFollowsItsWrites(t *testing.T) {
 	}
 }
 
+// TestExpireDeletesAtMostItsLimitAndReachesEveryExpiredKey advances a clock over random puts, deletes, checkpoints, and
+// reopens. It runs Expire in commits of a few entries until none at or before the clock is left, and then compares the
+// store with a map.
+func TestExpireDeletesAtMostItsLimitAndReachesEveryExpiredKey(t *testing.T) {
+	expired := 0
+	for seed := range uint64(40) {
+		random := rand.New(rand.NewPCG(seed, 3))
+		memory := newMemoryFileSystem(nil)
+		options := Options{CacheBytes: 1 << 20, CheckpointBytes: 1 << (9 + random.IntN(8))}
+		store, err := openOn(memory, "d", options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		model, now := map[string]string{}, uint64(1)
+		for round := range 60 {
+			workloadStep := step{name: "commit"}
+			for range random.IntN(30) {
+				changed := change{key: fmt.Sprint("key", random.IntN(200)), value: bytes.Repeat([]byte("v"), random.IntN(40))}
+				switch random.IntN(5) {
+				case 0:
+					changed = change{key: changed.key, isDelete: true}
+				case 1:
+				default:
+					// A few expiries have passed already, and sort before entries that earlier commits read.
+					changed.expiry, changed.hasExpiry = now+uint64(random.IntN(200))-min(now, 20), true
+				}
+				workloadStep.changes = append(workloadStep.changes, changed)
+			}
+			switch random.IntN(6) {
+			case 0:
+				workloadStep.name = "checkpoint"
+			case 1:
+				workloadStep.name = "reopen"
+			case 2:
+				if err = store.CheckpointIfDue(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if store, err = runStep(store, memory, workloadStep, options); err != nil {
+				t.Fatal(err)
+			}
+			if workloadStep.name == "commit" {
+				applyStep(model, workloadStep)
+			}
+			now += uint64(random.IntN(30))
+			limit := 1 + random.IntN(6)
+			for {
+				next, found, err := store.NextExpiry()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !found || next > now {
+					break
+				}
+				before, err := contents(store)
+				if err != nil {
+					t.Fatal(err)
+				}
+				deleted := 0
+				if err = store.Update(func(transaction *Transaction) (err error) {
+					deleted, err = transaction.Expire(now, limit)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				after, err := contents(store)
+				if err != nil || deleted > limit || len(before)-len(after) != deleted {
+					t.Fatalf("seed %d, round %d: Expire with the limit %d states %d deletes, and the store went from %d keys to %d, %v", seed, round, limit, deleted, len(before), len(after), err)
+				}
+				expired += deleted
+			}
+			applyStep(model, step{now: now, hasNow: true})
+			if found, err := contents(store); err != nil || !maps.Equal(found, model) {
+				t.Fatalf("seed %d, round %d, clock %d: the store holds %s, %v, and the model %s", seed, round, now, short(found), err, short(model))
+			}
+		}
+	}
+	t.Logf("%d keys expired.", expired)
+}
+
+// TestExpireTakesTheGreatestClockAndANegativeLimit gives Expire the greatest clock with a negative, a zero, and a
+// positive limit.
+func TestExpireTakesTheGreatestClockAndANegativeLimit(t *testing.T) {
+	store, err := openOn(newMemoryFileSystem(nil), "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = commitStep(store, step{changes: []change{{key: "k", value: []byte("v"), expiry: math.MaxUint64, hasExpiry: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(func(transaction *Transaction) error {
+		for _, expected := range []struct{ limit, deleted int }{{-1, 0}, {0, 0}, {1, 1}} {
+			if deleted, err := transaction.Expire(math.MaxUint64, expected.limit); err != nil || deleted != expected.deleted {
+				t.Errorf("Expire with the limit %d deleted %d keys, %v, and should delete %d", expected.limit, deleted, err, expected.deleted)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	requireAbsent(t, store, "k")
+}
+
+// TestExpireChangesARangeThatHeldTheKey requires that an expiry refuse a range condition from before it, and that a
+// snapshot from before it keep the key.
+func TestExpireChangesARangeThatHeldTheKey(t *testing.T) {
+	store, err := openOn(newMemoryFileSystem(nil), "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := commitStep(store, step{changes: []change{{key: "a/1", value: []byte("v"), expiry: 5, hasExpiry: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	held := store.Hold()
+	defer held.Release()
+	requireRange(t, store, "a/", "a0", 1, true, "before the expiry")
+	if err := commitStep(store, step{now: 4, hasNow: true}); err != nil || store.sequence != 1 {
+		t.Fatalf("a clock before the expiry left the sequence number %d, %v", store.sequence, err)
+	}
+	if err := commitStep(store, step{now: 5, hasNow: true}); err != nil {
+		t.Fatal(err)
+	}
+	requireRange(t, store, "a/", "a0", 1, false, "after the expiry")
+	requireAbsent(t, store, "a/1")
+	if err := held.View(func(reader Reader) error {
+		if !reader.Exists([]byte("a/1")) {
+			t.Error("the snapshot from before the expiry lacks the key")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestOpenUpgradesAStoreWithoutExpiries opens a store of the format without expiries, from each state that a
 // power cut during the upgrade leaves, and takes a backup of one before its upgrade.
 func TestOpenUpgradesAStoreWithoutExpiries(t *testing.T) {
@@ -77,7 +213,7 @@ func TestOpenUpgradesAStoreWithoutExpiries(t *testing.T) {
 	for _, key := range []string{"a", "b", "c"} {
 		put(t, store, key, compressible(900))
 		if key != "c" {
-			if err := store.Checkpoint(); err != nil {
+			if err = store.Checkpoint(); err != nil {
 				t.Fatal(err)
 			}
 		}

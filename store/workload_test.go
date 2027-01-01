@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -16,12 +17,14 @@ import (
 
 // A step of a workload is a commit, a checkpoint, or a reopen, as its name says. A commit with a condition changes the store
 // only when the store holds the condition's value under its key, or when absent is set and the store lacks the key.
-// A commit with a range deletes the range's first limit keys after its changes, the keys that the changes put included.
+// With hasNow a commit first expires keys by now, and with a deletion it deletes a range's first keys after its changes.
 type step struct {
 	name      string
 	changes   []change
 	condition *valueCondition
 	deletion  *rangeDeletion
+	now       uint64
+	hasNow    bool
 }
 
 type rangeDeletion struct {
@@ -58,6 +61,11 @@ var errCondition = errors.New("the condition fails")
 
 func commitStep(store *Store, workloadStep step) error {
 	return store.Update(func(transaction *Transaction) error {
+		if workloadStep.hasNow {
+			if _, err := transaction.Expire(workloadStep.now, math.MaxInt); err != nil {
+				return err
+			}
+		}
 		if conditionToCheck := workloadStep.condition; conditionToCheck != nil {
 			value, _, found, err := transaction.Get([]byte(conditionToCheck.key))
 			if err != nil {
@@ -102,11 +110,17 @@ func equalTo(found map[string]string) func(map[string]string) bool {
 
 // applyStep applies a commit to the model and reports whether its condition held.
 func applyStep(model map[string]string, workloadStep step) bool {
+	expired := func(held string) bool {
+		_, expiry, found := strings.Cut(held, expirySeparator)
+		milliseconds, _ := strconv.ParseUint(expiry, 10, 64)
+		return found && workloadStep.hasNow && milliseconds <= workloadStep.now
+	}
 	if conditionToCheck := workloadStep.condition; conditionToCheck != nil {
-		if held, found := model[conditionToCheck.key]; !conditionToCheck.holds(valueOf(held), found) {
+		if held, found := model[conditionToCheck.key]; !conditionToCheck.holds(valueOf(held), found && !expired(held)) {
 			return false
 		}
 	}
+	maps.DeleteFunc(model, func(_, held string) bool { return expired(held) })
 	for _, currentChange := range workloadStep.changes {
 		if currentChange.isDelete {
 			delete(model, currentChange.key)
@@ -294,7 +308,11 @@ func workload(seed uint64) []step {
 	steps = append(steps, step{name: "checkpoint"})
 	batch()
 	steps = append(steps, step{name: "reopen"})
-	commit(put("k13", 21))
+	// The first clock expires e4 and keeps e5, which the log renewed, and the second expires keys of the tree.
+	commit(put("k13", 21), putExpiring("e4", 8, 1500), putExpiring("e5", 8, 1500))
+	commit(putExpiring("e5", 8, 7000))
+	steps = append(steps, step{name: "commit", hasNow: true, now: 1500})
+	steps = append(steps, step{name: "commit", hasNow: true, now: 5000, changes: []change{putExpiring("e0", 6, 9000)}})
 	batch()
 	commit(change{key: "big", isDelete: true})
 	return steps

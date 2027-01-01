@@ -27,14 +27,22 @@ func (state snapshot) layers() []*index {
 	return []*index{state.delta, state.frozen}
 }
 
-// find returns the item of a key from the newest layer that holds it.
+// find returns a key's item. A delete in a layer hides the key in the older layers and in the tree.
 func (state snapshot) find(key string) (item, bool) {
-	for _, layer := range state.layers() {
-		if found, ok := layer.find(key); ok {
-			return found.item, !found.isDeleted
-		}
+	if changed, found := state.findChange(key); found {
+		return changed, !changed.isDeleted
 	}
 	return state.pages.find(state.root, key)
+}
+
+// findChange returns the item of a key's newest change that the tree lacks, which may be a delete.
+func (state snapshot) findChange(key string) (item, bool) {
+	for _, layer := range state.layers() {
+		if changed, found := layer.find(key); found {
+			return changed.item, true
+		}
+	}
+	return item{}, false
 }
 
 // find returns the item of a key in the store's current state. The caller holds what current requires.

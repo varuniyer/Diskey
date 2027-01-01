@@ -13,12 +13,14 @@ const GroupCommitWait = 2 * time.Millisecond
 
 // A Transaction collects the changes of one commit and reads them back. latest maps each changed key
 // to the place of its last change. changedKeys holds the same keys in order once a range check needs them.
+// firstUnreadEntry is where the entries by expiry start that no commit has read. The store takes it with the commit.
 type Transaction struct {
-	store       *Store
-	sequence    uint64
-	changes     []change
-	latest      map[string]int
-	changedKeys *index
+	store            *Store
+	sequence         uint64
+	changes          []change
+	latest           map[string]int
+	changedKeys      *index
+	firstUnreadEntry string
 }
 
 // Get returns what Reader.Get returns once the transaction's changes so far are committed.
@@ -86,9 +88,13 @@ func (store *Store) Update(write func(*Transaction) error) (err error) {
 	if store.failed != nil {
 		return store.failed
 	}
-	transaction := &Transaction{store: store, sequence: store.sequence + 1, latest: map[string]int{}}
-	if err := write(transaction); err != nil || len(transaction.changes) == 0 {
+	transaction := &Transaction{store: store, sequence: store.sequence + 1, latest: map[string]int{}, firstUnreadEntry: store.firstUnreadEntry}
+	if err := write(transaction); err != nil {
 		return err
+	}
+	if len(transaction.changes) == 0 {
+		store.firstUnreadEntry = transaction.firstUnreadEntry
+		return nil
 	}
 	storedChanges, err := store.compressChanges(transaction.changes)
 	if err != nil {
@@ -117,7 +123,8 @@ func (store *Store) Update(write func(*Transaction) error) (err error) {
 		return err
 	}
 	delta := store.delta.clone()
-	applyChanges(delta, storedChanges)
+	store.firstUnreadEntry = transaction.firstUnreadEntry
+	store.applyChanges(delta, storedChanges)
 	store.reading.Lock()
 	store.delta, store.size, store.chainedChecksum, store.sequence = delta, store.size+int64(len(encoded))+headerBytes, chainedChecksum, transaction.sequence
 	store.reading.Unlock()

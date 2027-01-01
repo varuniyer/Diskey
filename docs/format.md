@@ -89,7 +89,9 @@ A commit compresses its values with the highest-numbered dictionary that the com
 
 ## How a Read Works
 
-The changes since the last checkpoint are in an ordered map in memory, where a delete leaves a tombstone. While a checkpoint runs, the changes that it is writing are the frozen changes, in a second such map. A read looks in the newer changes, then the frozen changes, then the tree on disk. A scan merges the three in key order. A count reads the numbers of keys that the inner nodes state, descending only where the range or a group ends, and then adds what each change in memory adds or removes. The first count that meets a changed key looks up whether what lies under its change holds the key, and keeps the answer. A read runs beside commits and checkpoints without blocking them: the maps in memory are persistent, so a commit copies the paths that it changes, and the read keeps the pages of its tree from reuse until it ends. The store keeps decoded nodes of the tree in a cache of bounded size, and it reads a large value from its value file at each use.
+The changes since the last checkpoint are in an ordered map in memory, where a delete leaves a tombstone. Another map orders the changes' expiries, as the tree of expiries orders those of the keys' tree. While a checkpoint runs, the changes that it is writing are the frozen changes, in two maps of their own. A read looks in the newer changes, then the frozen changes, then the tree on disk. A scan merges the three in key order. A count reads the numbers of keys that the inner nodes state, descending only where the range or a group ends, and then adds what each change in memory adds or removes. The first count that meets a changed key looks up whether what lies under its change holds the key, and keeps the answer.
+
+A read runs beside commits and checkpoints without blocking them: the maps in memory are persistent, so a commit copies the paths that it changes, and the read keeps the pages of its tree from reuse until it ends. The store keeps decoded nodes of the tree in a cache of bounded size, and it reads a large value from its value file at each use.
 
 ## Commits
 

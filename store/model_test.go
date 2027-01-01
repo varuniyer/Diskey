@@ -67,7 +67,7 @@ func runModel(seed uint64, operations int, directory string, onDisk, compress bo
 		return buffer
 	}
 	commit := func() step {
-		workloadStep := step{name: "commit"}
+		workloadStep := step{name: "commit", now: uint64(random.IntN(50)), hasNow: random.IntN(5) == 0}
 		for range 1 + random.IntN(1+random.IntN(6)) {
 			if random.IntN(3) == 0 {
 				workloadStep.changes = append(workloadStep.changes, change{key: key(), isDelete: true})

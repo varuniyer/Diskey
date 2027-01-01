@@ -116,6 +116,7 @@ func (pages *pager) readMeta(root rootRecord) (free []uint32, valueFiles []value
 func (store *Store) freeze(segment uint32) {
 	store.frozenRoot = rootRecord{Magic: rootMagic, Segment: segment, Checksum: store.chainedChecksum, Sequence: store.sequence}
 	store.frozenDeleted = store.deleted.encode()
+	store.frozenExpiries, store.deltaExpiries = store.deltaExpiries, newIndex()
 	store.reading.Lock()
 	store.frozen, store.delta = store.delta, newIndex()
 	store.reading.Unlock()
@@ -264,7 +265,7 @@ func (store *Store) merge() (err error) {
 	store.reading.Lock()
 	store.root, store.free, store.frozen = root, next.free, nil
 	store.reading.Unlock()
-	store.valueFiles = valueFiles
+	store.valueFiles, store.frozenExpiries = valueFiles, nil
 	if len(emptied) > 0 {
 		store.retiredFiles = append(store.retiredFiles, retiredValues{root.Generation, emptied})
 	}

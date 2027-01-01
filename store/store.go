@@ -24,8 +24,8 @@ type Options struct {
 var DefaultOptions = Options{CacheBytes: 512 << 20, CheckpointBytes: 128 << 20}
 
 // A Store is one directory's tree and log. Goroutines lock viewing, checkpointing, writing, reading, and holding in that order.
-// checkpointing guards the free pages, value files, what is retired, and the frozen checkpoint. writing guards commits,
-// reading guards root, delta, frozen, and the log's place, and holding guards pinned. failed stops commits.
+// checkpointing guards the free pages, value files, what is retired, and the frozen checkpoint. writing guards commits
+// and the expiries, reading guards root, delta, frozen, and the log's place, and holding guards pinned. failed stops commits.
 type Store struct {
 	viewing                sync.RWMutex
 	checkpointing, writing sync.Mutex
@@ -40,6 +40,9 @@ type Store struct {
 	valueFiles             []valueFile
 	retiredFiles           []retiredValues
 	delta, frozen          *index
+	deltaExpiries          *index
+	frozenExpiries         *index
+	firstUnreadEntry       string
 	frozenRoot             rootRecord
 	frozenDeleted          []byte
 	checkpointError        error
@@ -235,7 +238,7 @@ func (store *Store) load() (err error) {
 	}
 	store.free, store.valueFiles, store.deleted = pages.readMeta(root)
 	store.pages, store.root = pages, root
-	store.delta = newIndex()
+	store.delta, store.deltaExpiries = newIndex(), newIndex()
 	store.sequence, store.chainedChecksum, store.marked = root.Sequence, root.Checksum, true
 	for _, held := range store.valueFiles {
 		if name := filepath.Base(valuePath(store.directory, held.number)); !slices.Contains(entries, name) {
@@ -278,7 +281,7 @@ func (store *Store) load() (err error) {
 					named[binary.BigEndian.Uint32(currentChange.storedBytes)] = true
 				}
 			}
-			applyChanges(store.delta, record.changes)
+			store.applyChanges(store.delta, record.changes)
 			store.deleted.record(record.changes, record.sequence)
 			store.marked, store.chainedChecksum, store.sequence = false, record.chainedChecksum, record.sequence
 			return nil
@@ -333,9 +336,21 @@ func (store *Store) load() (err error) {
 	return store.files.SyncDirectory(store.directory)
 }
 
-// applyChanges puts a record's changes into a layer, where a delete stays as an item that hides the tree's key.
-func applyChanges(keys *index, changes []change) {
+// applyChanges puts a record's changes into keys, which is delta or its clone, and their expiries into deltaExpiries. A
+// delete stays as an item that hides the tree's key. The caller holds writing, or no other goroutine has the store.
+func (store *Store) applyChanges(keys *index, changes []change) {
+	// The expiries count toward the bound of the changes in memory.
+	earlierBytes := store.deltaExpiries.bytes
+	defer func() { keys.bytes += store.deltaExpiries.bytes - earlierBytes }()
 	for _, currentChange := range changes {
+		if replaced, found := keys.find(currentChange.key); found && replaced.hasExpiry {
+			store.deltaExpiries.root = store.deltaExpiries.subtreeWithout(store.deltaExpiries.root, expiryKey(replaced.expiry, currentChange.key))
+		}
+		if currentChange.hasExpiry {
+			added := expiryKey(currentChange.expiry, currentChange.key)
+			store.deltaExpiries.set(added, item{})
+			store.firstUnreadEntry = min(store.firstUnreadEntry, added)
+		}
 		if currentChange.isDelete {
 			keys.set(currentChange.key, item{isDeleted: true})
 			continue
