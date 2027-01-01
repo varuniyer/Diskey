@@ -31,7 +31,7 @@ You need git, Go 1.27 or later, and Python 3.13. The server builds for macOS and
    mkdir data
    ./diskey -data-directory data -admin-password-hash admin-password-hash
    ```
-4. Install the Python client from the checkout in a second terminal. `pip install "git+https://github.com/varuniyer/Diskey@<commit>#subdirectory=clients/python"` installs it from a commit without a checkout:
+4. Install the Python client from the checkout in a second terminal:
    ```
    pip install ./clients/python
    ```
