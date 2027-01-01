@@ -52,7 +52,7 @@ A chain of pages holds a node that exceeds one page, and another chain holds the
 
 ### Roots
 
-Pages 0 and 1 are the two root slots. A root's data is the magic `GLB3`, the generation in 8 bytes, then the root node's page in 4 bytes and 1 byte that is 1 when the tree holds a key, the number of pages that the tree covers in 4 bytes, the first page of the meta data in 4 bytes and 1 byte that is 1 when the root has meta data, then the number of the segment that follows the checkpoint and the chained checksum at that segment's start in 4 bytes each, and the sequence number there in 8 bytes. A root goes into the slot of its generation modulo 2, and the store opens with the verifying root of the higher generation. A failed read of a slot fails the open.
+Pages 0 and 1 are the two root slots. A root's data is the magic `GLB3`, the generation in 8 bytes, then the root node's page in 4 bytes and 1 byte that is 1 when the tree holds a key, the number of pages that the tree covers in 4 bytes, the first page of the meta data in 4 bytes and 1 byte that is 1 when the root has meta data, then the number of the segment that follows the checkpoint and the chained checksum at that segment's start in 4 bytes each, and the sequence number there in 8 bytes. A root goes into the slot of its generation modulo 2, and the store opens with the verifying root of the higher generation. A failed read of a slot fails the open, and so does a slot whose checksum holds and whose data has another magic.
 
 ### Nodes
 
@@ -101,9 +101,13 @@ A checkpoint then trims the log. It keeps the segments from the checkpoint's own
 
 ## Recovery
 
-`Open` removes every file whose name ends in `.tmp`. It also removes every value file that the root leaves unnamed, and it keeps these value files while a backup reads the tree. It returns an error for a `.log` file whose name is other than eight decimal digits. It reads the two root slots, and it writes and syncs the one that it chose, because the root may be in the page cache alone. A directory without a root may hold only empty segments, which a crash during the first open leaves. A segment with bytes beside no root is damage.
+`Open` removes every file whose name ends in `.tmp`. It returns an error for a `.log` file whose name is other than eight decimal digits. It then reads the two root slots and chooses a root.
 
-When the root's segment and every later one are absent, `Open` removes the earlier segments, which the loss of the newest segment leaves behind, syncs the directory, and starts the root's segment. `Open` then replays the segments from the root's one on, which must be consecutive, and it stops at the first of these:
+A directory without a root may hold only what a crash during the first open leaves, which is empty segments and a tree file within the two root slots. Anything else beside no root is damage: a segment with bytes, a value file, or a longer tree file. In a new directory `Open` creates segment 0 and syncs the directory before it writes the first root, so every root on the disk has its segment.
+
+`Open` requires the root's segment, and every segment after it must be consecutive. A missing one means that the log is lost, or that the newest root is damaged and the store has trimmed the log of the older one. `Open` returns an error for it before it writes or removes anything but the `.tmp` files. It then writes and syncs the root that it chose, because the root may be in the page cache alone. It requires every value file that the root names, and then removes every value file that the root leaves unnamed, apart from while a backup reads the tree.
+
+`Open` then replays the segments from the root's one on, and it stops at the first of these:
 
 - The last segment ends inside a header or inside the payload that a header states. That is a commit that a power cut interrupted.
 - A header's two length fields disagree. When only zero bytes follow that header, a length reached the disk without its bytes, which is also an interrupted commit. Any other byte after it is damage.

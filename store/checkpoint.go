@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -29,8 +30,8 @@ type rootRecord struct {
 	Sequence          uint64
 }
 
-// readRoot returns the newer of the two root slots that verify, and found is false for a file without one.
-// A failed read is an error, because the older slot's pages may hold another checkpoint's by now.
+// readRoot returns the newer of the two root slots that verify, and found is false for a file without one. A slot of
+// another format is an error, and so is a failed read, because the older slot's pages may hold another checkpoint's by now.
 func readRoot(pages *pager) (root rootRecord, found bool, err error) {
 	for slot := range uint32(2) {
 		_, data, err := pages.readPage(slot)
@@ -41,10 +42,10 @@ func readRoot(pages *pager) (root rootRecord, found bool, err error) {
 		if err != nil {
 			return root, false, err
 		}
-		if _, err := binary.Decode(data, binary.BigEndian, &held); err != nil {
-			continue
+		if _, err := binary.Decode(data, binary.BigEndian, &held); err != nil || held.Magic != rootMagic {
+			return root, false, fmt.Errorf("the root slot %d has another format than %s, which this release reads", slot, rootMagic)
 		}
-		if held.Magic == rootMagic && held.Generation > root.Generation {
+		if held.Generation > root.Generation {
 			root, found = held, true
 		}
 	}

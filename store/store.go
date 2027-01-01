@@ -134,10 +134,13 @@ func logSegments(files fileSystem, directory string) ([]uint32, error) {
 	return segments, nil
 }
 
-// followingSegments returns the segments that follow a checkpoint, which must be consecutive.
+// followingSegments returns the segments that follow a checkpoint, which must be consecutive from the root's one on.
 func followingSegments(segments []uint32, root rootRecord) ([]uint32, error) {
 	at, _ := slices.BinarySearch(segments, root.Segment)
 	following := segments[at:]
+	if len(following) == 0 {
+		return nil, fmt.Errorf("the directory lacks the segment %d", root.Segment)
+	}
 	for i, segment := range following {
 		if segment != root.Segment+uint32(i) {
 			return nil, fmt.Errorf("the directory lacks the segment %d", root.Segment+uint32(i))
@@ -164,27 +167,58 @@ func (store *Store) load() (err error) {
 	if err != nil {
 		return err
 	}
+	entries, err := store.files.ReadDirectory(store.directory)
+	if err != nil {
+		return err
+	}
 	root, found, err := readRoot(pages)
 	if err != nil {
 		return err
 	}
 	if !found {
-		// A crash during the first open leaves no checkpoint and at most an empty segment.
+		// A crash during the first open leaves a tree within the root slots and empty segments alone.
+		treeBytes, err := rewoundSize(opened)
+		if err != nil {
+			return err
+		}
+		isNew := treeBytes <= 2*int64(pageBytes) && !slices.ContainsFunc(entries, func(entry string) bool {
+			_, isValues := valueNumber(entry)
+			return isValues
+		})
 		for _, segment := range segments {
 			logFile, err := store.files.OpenFile(store.path(segment), os.O_RDONLY, 0)
 			if err != nil {
 				return err
 			}
-			size, err := logFile.Seek(0, io.SeekEnd)
+			logBytes, err := rewoundSize(logFile)
 			logFile.Close()
 			if err != nil {
 				return err
 			}
-			if size > 0 {
-				return fmt.Errorf("%s holds a log and no checkpoint, so its tree is damaged or missing", store.directory)
-			}
+			isNew = isNew && logBytes == 0
+		}
+		if !isNew {
+			return fmt.Errorf("%s holds a store's files and no checkpoint, so its tree is damaged or missing", store.directory)
+		}
+		// The first segment's name is durable before the root that names it, so a root without its segment means that
+		// the log is lost.
+		first, err := store.files.OpenFile(store.path(0), os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(first.Close(), store.files.SyncDirectory(store.directory)); err != nil {
+			return err
+		}
+		if !slices.Contains(segments, 0) {
+			segments = slices.Insert(segments, 0, 0)
 		}
 		root = rootRecord{Magic: rootMagic, Generation: 1, Pages: 2}
+	}
+	// The log is checked before the first write, because the store may have trimmed the log of the older root, and the
+	// value files that this root does not name may then hold the only copy of their values.
+	following, err := followingSegments(segments, root)
+	if err != nil {
+		return err
 	}
 	// The root may be in the page cache alone, after a sync of it that failed or a kill. The write makes it
 	// durable before a later checkpoint reuses the pages of the one before it.
@@ -195,12 +229,13 @@ func (store *Store) load() (err error) {
 	store.pages, store.root = pages, root
 	store.delta = newIndex()
 	store.sequence, store.chainedChecksum, store.marked = root.Sequence, root.Checksum, true
+	for _, held := range store.valueFiles {
+		if name := filepath.Base(valuePath(store.directory, held.number)); !slices.Contains(entries, name) {
+			return fmt.Errorf("the directory lacks the value file %s", name)
+		}
+	}
 	// A crash before a checkpoint publishes its root, or before it removes dead value files, leaves value files
 	// that the root does not name.
-	entries, err := store.files.ReadDirectory(store.directory)
-	if err != nil {
-		return err
-	}
 	var unnamedValueFiles []uint64
 	for _, entry := range entries {
 		if number, isValues := valueNumber(entry); isValues && !slices.ContainsFunc(store.valueFiles, func(held valueFile) bool { return held.number == number }) {
@@ -211,27 +246,10 @@ func (store *Store) load() (err error) {
 	if err := store.reclaim(); err != nil {
 		return err
 	}
-	following, err := followingSegments(segments, root)
-	if err != nil {
-		return err
-	}
-	if len(following) == 0 {
-		// A directory that lost its newest segment keeps older ones, which end before the checkpoint's segment.
-		// Their removal is durable before the checkpoint's segment exists, so a later open reads none of them.
-		for _, segment := range segments {
-			if err := store.files.Remove(store.path(segment)); err != nil {
-				return err
-			}
-		}
-		if err := store.files.SyncDirectory(store.directory); err != nil {
-			return err
-		}
-		following = []uint32{root.Segment}
-	}
 	// named collects the dictionaries that compressed values name.
 	named := map[uint32]bool{}
 	for i, segment := range following {
-		logFile, err := store.files.OpenFile(store.path(segment), os.O_CREATE|os.O_RDWR, 0o600)
+		logFile, err := store.files.OpenFile(store.path(segment), os.O_RDWR, 0)
 		if err != nil {
 			return err
 		}

@@ -1,11 +1,13 @@
 package store
 
 import (
+	"bytes"
 	"encoding/binary"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -141,8 +143,8 @@ func TestOpenRefusesALogWithoutASegmentNumber(t *testing.T) {
 }
 
 // TestOpenReplaysTheSegmentsFromTheCheckpointOn gives the store a checkpoint at segment 2 beside two older
-// segments, and removes each segment in turn. The open needs neither older one, and it starts a lost newest
-// segment anew.
+// segments, and removes each segment in turn. The open needs neither older one, and it refuses a store without
+// the newest one, which holds a commit.
 func TestOpenReplaysTheSegmentsFromTheCheckpointOn(t *testing.T) {
 	memory := newMemoryFileSystem(nil)
 	// The checkpoints keep the older segments.
@@ -168,11 +170,9 @@ func TestOpenReplaysTheSegmentsFromTheCheckpointOn(t *testing.T) {
 		delete(held, name)
 		opened, err := openOn(newMemoryFileSystem(held), "d")
 		if losesCommit {
-			// The newest segment's loss is undetectable, so the open starts it anew.
-			if err != nil {
-				t.Fatal(err)
+			if err == nil {
+				t.Errorf("the store opened without %s", name)
 			}
-			requireAbsent(t, opened, "c")
 			continue
 		}
 		if err != nil {
@@ -187,6 +187,91 @@ func TestOpenRefusesALogWithoutATree(t *testing.T) {
 	log, _ := twoRecords()
 	if _, err := openOn(newMemoryFileSystem(map[string][]byte{"00000000.log": log}), "d"); err == nil {
 		t.Error("a store opened a log that has no tree")
+	}
+}
+
+// TestOpenRefusesALostLogBeforeTheFirstCheckpoint removes the one segment of a store that holds a commit and no
+// checkpoint.
+func TestOpenRefusesALostLogBeforeTheFirstCheckpoint(t *testing.T) {
+	log, _ := twoRecords()
+	files := withLog(log)
+	delete(files, "00000000.log")
+	if _, err := openOn(newMemoryFileSystem(files), "d"); err == nil {
+		t.Error("a store opened a tree whose log is lost")
+	}
+}
+
+// TestOpenKeepsTheFilesOfAStoreThatItRefuses damages the tree of a store whose large values are in value files alone.
+// The open must refuse the store, and the store must open with its values once it has its tree again.
+func TestOpenKeepsTheFilesOfAStoreThatItRefuses(t *testing.T) {
+	memory := newMemoryFileSystem(nil)
+	store, err := openOn(memory, "d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	large := strings.Repeat("v", 5000)
+	for _, key := range []string{"a", "b"} {
+		put(t, store, key, []byte(large))
+		if err := store.Checkpoint(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	newest := store.root
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	files := memory.volatile()
+	tree := files[treeName]
+	// withSlots returns the tree with a change to each of its root slots.
+	withSlots := func(change func(slot int, page []byte)) []byte {
+		changed := bytes.Clone(tree)
+		for slot := range 2 {
+			change(slot, changed[slot*pageBytes:(slot+1)*pageBytes])
+		}
+		return changed
+	}
+	for name, damaged := range map[string][]byte{
+		"a damaged newest root": withSlots(func(slot int, page []byte) {
+			if uint64(slot) == newest.Generation%2 {
+				page[pageHeaderBytes] ^= 1
+			}
+		}),
+		"two damaged roots": withSlots(func(_ int, page []byte) { page[pageHeaderBytes] ^= 1 }),
+		"roots of another format": withSlots(func(slot int, page []byte) {
+			other := newest
+			other.Magic, other.Generation = [4]byte{'G', 'L', 'B', '9'}, uint64(slot+2)
+			_, encoded := rootPage(other)
+			copy(page, encoded)
+		}),
+		"an empty tree": {},
+		"no tree":       nil,
+	} {
+		held := maps.Clone(files)
+		if held[treeName] = damaged; damaged == nil {
+			delete(held, treeName)
+		}
+		refusing := newMemoryFileSystem(held)
+		if _, err := openOn(refusing, "d"); err == nil {
+			t.Errorf("%s: the store opened", name)
+		}
+		left := refusing.volatile()
+		left[treeName] = tree
+		opened, err := openOn(newMemoryFileSystem(left), "d")
+		if err != nil {
+			t.Errorf("%s: the store with its tree again: %v", name, err)
+			continue
+		}
+		requireGet(t, opened, "a", large, 1)
+		requireGet(t, opened, "b", large, 2)
+	}
+	for name := range files {
+		if _, isValues := valueNumber(name); isValues {
+			held := maps.Clone(files)
+			delete(held, name)
+			if _, err := openOn(newMemoryFileSystem(held), "d"); err == nil {
+				t.Errorf("the store opened without the value file %s", name)
+			}
+		}
 	}
 }
 

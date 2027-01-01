@@ -130,9 +130,6 @@ func verifyOn(files fileSystem, directory, name string) (summary Summary, err er
 	if err != nil {
 		return summary, err
 	}
-	if len(following) == 0 {
-		return summary, fmt.Errorf("the directory lacks the segment %d", root.Segment)
-	}
 	checksum := root.Checksum
 	summary.Sequence = root.Sequence
 	// changed maps each key that the log changes to whether the store holds it after the log.
