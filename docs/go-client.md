@@ -2,7 +2,7 @@
 
 `client/` is a package of the server's module on Go's standard library. `Dialer{}.Dial(address, name, password)` connects over plain TCP. A `Dialer` whose `TLS` field holds a configuration connects over TLS, and `TLSConfiguration(file)` returns one that trusts the certificates of that file alone. The `Wrap` field wraps the TCP connection below TLS, for example to count its bytes.
 
-The methods map to the operations of [Protocol](protocol.md): `Get`, `Version`, `GetIfVersionDiffers`, `MultiGet`, `Scan`, `ScanRange`, `Count`, `CountByDelimiter`, `CountByLength`, `Put`, `PutMany`, `Delete`, `PutReturningPrevious`, `DeleteReturningPrevious`, `DeleteRange`, `Transaction`, `Lease`, `Sequence`, `HoldSnapshot`, `ReleaseSnapshot`, `SetCredential`, `DeleteCredential`, `ListCredentials`, `DeleteProjectKeys`, and `SetCompressionDictionary`. `Scan` and `ScanRange` return an iterator over the entries, which fetches them a page at a time. `PrefixEnd` returns the end key of a prefix's range.
+The methods map to the operations of [Protocol](protocol.md): `Get`, `Version`, `RemainingTTL`, `GetIfVersionDiffers`, `MultiGet`, `Scan`, `ScanRange`, `Count`, `CountByDelimiter`, `CountByLength`, `Put`, `PutWithTTL`, `PutMany`, `Delete`, `PutReturningPrevious`, `DeleteReturningPrevious`, `DeleteRange`, `Transaction`, `Lease`, `Sequence`, `HoldSnapshot`, `ReleaseSnapshot`, `SetCredential`, `DeleteCredential`, `ListCredentials`, `DeleteProjectKeys`, and `SetCompressionDictionary`. `Scan` and `ScanRange` return an iterator over the entries, which fetches them a page at a time. `PrefixEnd` returns the end key of a prefix's range. `PutWithTTL` is an effect of `Transaction` too, which a lock needs (see [Locks](locks.md)).
 
 ## Errors
 

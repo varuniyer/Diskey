@@ -20,6 +20,8 @@ _SET_CREDENTIAL, _DELETE_CREDENTIAL, _LIST_CREDENTIALS, _DELETE_PROJECT_KEYS = r
 _SET_COMPRESSION_DICTIONARY = 22
 _OK, _REFUSED = 0, 1
 _KEYS_ONLY, _REVERSE, _RESUME = 1, 2, 4
+# This flag belongs to a get, and _REVERSE to a scan.
+_REMAINING_TTL = 2
 _AT_VERSION, _ABSENT, _RANGE_CONDITION, _AT_VALUE = 0, 1, 2, 3
 # The most conditions of each kind that one transaction request may hold.
 MAX_RANGE_CONDITIONS = 16
@@ -70,6 +72,16 @@ class Put(NamedTuple):
     value: bytes
 
 
+class PutWithTTL(NamedTuple):
+    """Puts a key with a time to live (TTL), after which the server deletes it.
+
+    docs/protocol.md states the least and the greatest TTL."""
+
+    key: bytes
+    value: bytes
+    milliseconds: int
+
+
 class Delete(NamedTuple):
     key: bytes
 
@@ -77,6 +89,13 @@ class Delete(NamedTuple):
 class Add(NamedTuple):
     key: bytes
     amount: int
+
+
+class RemainingTTL(NamedTuple):
+    """A key's version and the milliseconds that are left of its TTL, or None for a key without one."""
+
+    version: int
+    milliseconds: int | None
 
 
 class Lease(NamedTuple):
@@ -244,9 +263,13 @@ class Client:
     def _call(self, body: bytes) -> _Fields:
         return self._exchange([body])[0]
 
+    def _call_get(self, key: bytes, flags: int, version: int) -> _Fields:
+        """Sends a get with its flags and the version of the value that the caller holds."""
+        return self._call(bytes([_GET]) + _bytes(key) + bytes([flags]) + struct.pack(">Q", version))
+
     def get(self, key: bytes) -> Entry | None:
         """Returns the key's Entry, or None for a key that the project lacks."""
-        fields = self._call(bytes([_GET]) + _bytes(key) + bytes([0]) + struct.pack(">Q", 0))
+        fields = self._call_get(key, 0, 0)
         if fields.byte() == 0:
             return None
         version = fields.uint64()
@@ -255,12 +278,22 @@ class Client:
 
     def version(self, key: bytes) -> int | None:
         """Returns the key's version without its value, or None for a key that the project lacks."""
-        fields = self._call(bytes([_GET]) + _bytes(key) + bytes([_KEYS_ONLY]) + struct.pack(">Q", 0))
+        fields = self._call_get(key, _KEYS_ONLY, 0)
         return fields.uint64() if fields.byte() == 1 else None
+
+    def remaining_ttl(self, key: bytes) -> RemainingTTL | None:
+        """Returns what is left of the key's TTL, or None for a key that the project lacks."""
+        fields = self._call_get(key, _KEYS_ONLY | _REMAINING_TTL, 0)
+        if fields.byte() == 0:
+            return None
+        version = fields.uint64()
+        _ = fields.byte()
+        remaining = fields.uint64()
+        return RemainingTTL(version, remaining - 1 if remaining > 0 else None)
 
     def get_if_version_differs(self, key: bytes, version: int) -> Entry | None:
         """Returns the key's Entry, whose value is None while the key is at the caller's version."""
-        fields = self._call(bytes([_GET]) + _bytes(key) + bytes([0]) + struct.pack(">Q", version))
+        fields = self._call_get(key, 0, version)
         if fields.byte() == 0:
             return None
         current = fields.uint64()
@@ -407,6 +440,10 @@ class Client:
         """Sets the key's value and returns the key's new version."""
         return self._call(bytes([_PUT]) + _bytes(key) + _bytes(value)).uint64()
 
+    def put_with_ttl(self, key: bytes, value: bytes, milliseconds: int) -> int:
+        """Puts the key with a TTL and returns its new version."""
+        return self._transact([], [PutWithTTL(key, value, milliseconds)]).uint64()
+
     def put_many(self, pairs: Collection[tuple[bytes, bytes]]) -> list[int]:
         """Sends every put before it reads a reply, and returns the versions in the pairs' order."""
         return [
@@ -456,10 +493,21 @@ class Client:
     def transaction(
         self,
         conditions: Sequence[AtVersion | Absent | AtValue | RangeCondition],
-        effects: Sequence[Put | Delete | Add],
+        effects: Sequence[Put | PutWithTTL | Delete | Add],
     ) -> tuple[int, list[int]] | None:
-        """Applies the Put, Delete, and Add effects when every AtVersion, Absent, AtValue, and RangeCondition holds.
+        """Applies the Put, PutWithTTL, Delete, and Add effects when every condition holds.
         Returns None when a condition fails, and otherwise the sequence number and the sum of each Add."""
+        fields = self._transact(conditions, effects)
+        if fields.reply[0] == _REFUSED:
+            return None
+        version = fields.uint64()
+        return version, [fields.int64() for _ in range(fields.uint32())]
+
+    def _transact(
+        self,
+        conditions: Sequence[AtVersion | Absent | AtValue | RangeCondition],
+        effects: Sequence[Put | PutWithTTL | Delete | Add],
+    ) -> _Fields:
         body = bytes([_TRANSACTION]) + struct.pack(">I", len(conditions))
         for condition in conditions:
             if isinstance(condition, Absent):
@@ -475,15 +523,13 @@ class Client:
         for effect in effects:
             if isinstance(effect, Put):
                 body += bytes([0]) + _bytes(effect.key) + _bytes(effect.value)
+            elif isinstance(effect, PutWithTTL):
+                body += bytes([3]) + _bytes(effect.key) + _bytes(effect.value) + struct.pack(">Q", effect.milliseconds)
             elif isinstance(effect, Delete):
                 body += bytes([1]) + _bytes(effect.key)
             else:
                 body += bytes([2]) + _bytes(effect.key) + struct.pack(">q", effect.amount)
-        fields = self._call(body)
-        if fields.reply[0] == _REFUSED:
-            return None
-        version = fields.uint64()
-        return version, [fields.int64() for _ in range(fields.uint32())]
+        return self._call(body)
 
     def lease(self, key: bytes, owner: bytes, milliseconds: int) -> Lease:
         """Asks for the key's lease and returns whether the owner holds it and the holder's expiry. The expiry is on

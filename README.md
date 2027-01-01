@@ -147,6 +147,7 @@ The benchmark page holds the 1-thread and 64-thread runs, the load speeds, the i
 - [Credentials](docs/credentials.md) states what a project's credential and the administrative credential reach, and how they change while the server runs.
 - [Go Client](docs/go-client.md) lists the Go client's calls, errors, read set, and scan options.
 - [Python Client](docs/python-client.md) lists the Python client's calls and states how its read set records reads and commits them.
+- [Locks](docs/locks.md) states how a client acquires, renews, and releases a lock, and what it does after a lost reply.
 - [Operations](docs/operations.md) lists the reads and writes of the package and states what a version is.
 - [File Formats and Recovery](docs/format.md) states the bytes of the log, the tree, and the value files and how the store checkpoints and recovers.
 - [Durability](docs/durability.md) states the store's durability claim and the tests behind it.

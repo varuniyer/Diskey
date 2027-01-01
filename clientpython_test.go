@@ -25,10 +25,11 @@ type runnerCondition struct {
 }
 
 type runnerEffect struct {
-	Kind   string `json:"kind"`
-	Key    []byte `json:"key,omitempty"`
-	Value  []byte `json:"value,omitempty"`
-	Amount int64  `json:"amount,omitempty"`
+	Kind         string `json:"kind"`
+	Key          []byte `json:"key,omitempty"`
+	Value        []byte `json:"value,omitempty"`
+	Amount       int64  `json:"amount,omitempty"`
+	Milliseconds uint64 `json:"milliseconds,omitempty"`
 }
 
 type runnerEntry struct {
@@ -83,21 +84,22 @@ type runnerRequest struct {
 }
 
 type runnerReply struct {
-	Error    string         `json:"error"`
-	Message  string         `json:"message"`
-	Status   byte           `json:"status"`
-	Sequence uint64         `json:"sequence"`
-	Attempt  bool           `json:"attempt"`
-	Found    bool           `json:"found"`
-	Version  uint64         `json:"version"`
-	Handle   int            `json:"handle"`
-	Count    uint64         `json:"count"`
-	Expiry   uint64         `json:"expiry"`
-	Entries  []*runnerEntry `json:"entries"`
-	Groups   []client.Group `json:"groups"`
-	Versions []uint64       `json:"versions"`
-	Sums     []int64        `json:"sums"`
-	Names    []string       `json:"names"`
+	Error        string         `json:"error"`
+	Message      string         `json:"message"`
+	Status       byte           `json:"status"`
+	Sequence     uint64         `json:"sequence"`
+	Attempt      bool           `json:"attempt"`
+	Found        bool           `json:"found"`
+	Version      uint64         `json:"version"`
+	Handle       int            `json:"handle"`
+	Count        uint64         `json:"count"`
+	Expiry       uint64         `json:"expiry"`
+	Milliseconds *uint64        `json:"milliseconds"`
+	Entries      []*runnerEntry `json:"entries"`
+	Groups       []client.Group `json:"groups"`
+	Versions     []uint64       `json:"versions"`
+	Sums         []int64        `json:"sums"`
+	Names        []string       `json:"names"`
 }
 
 func (reply runnerReply) failure() error {
@@ -338,6 +340,8 @@ func (c pythonClient) Transaction(conditions []client.Condition, effects []clien
 		switch change := change.(type) {
 		case client.Put:
 			sent = runnerEffect{Kind: "put", Key: change.Key, Value: change.Value}
+		case client.PutWithTTL:
+			sent = runnerEffect{Kind: "put_with_ttl", Key: change.Key, Value: change.Value, Milliseconds: change.Milliseconds}
 		case client.Delete:
 			sent = runnerEffect{Kind: "delete", Key: change.Key}
 		case client.Add:
@@ -347,6 +351,16 @@ func (c pythonClient) Transaction(conditions []client.Condition, effects []clien
 	}
 	reply, err := c.call(request)
 	return client.Result{Sequence: reply.Sequence, Sums: reply.Sums}, reply.Found, err
+}
+
+func (c pythonClient) PutWithTTL(key, value []byte, milliseconds uint64) (uint64, error) {
+	reply, err := c.call(runnerRequest{Op: "put_with_ttl", Key: key, Value: value, Milliseconds: milliseconds})
+	return reply.Version, err
+}
+
+func (c pythonClient) RemainingTTL(key []byte) (client.RemainingTTL, bool, error) {
+	reply, err := c.call(runnerRequest{Op: "remaining_ttl", Key: key})
+	return client.RemainingTTL{Version: reply.Version, Milliseconds: reply.Milliseconds}, reply.Found, err
 }
 
 func (c pythonClient) Lease(key, owner []byte, milliseconds uint64) (client.Lease, error) {

@@ -30,10 +30,11 @@ class _Condition(_Message):
 
 
 class _Effect(_Message):
-    kind: Literal["put", "delete", "add"]
+    kind: Literal["put", "put_with_ttl", "delete", "add"]
     key: _Blob = b""
     value: _Blob = b""
     amount: int = 0
+    milliseconds: int = 0
 
 
 class _Pair(_Message):
@@ -95,6 +96,7 @@ class _Reply(_Message):
     handle: int = 0
     count: int = 0
     expiry: int = 0
+    milliseconds: int | None = None
     entries: list[_Entry | None] = []
     groups: list[_Group] = []
     versions: list[int] = []
@@ -230,6 +232,13 @@ class _Runner:
                 return _Reply(sequence=client.sequence())
             case "put":
                 return _Reply(version=client.put(request.key, request.value))
+            case "put_with_ttl":
+                return _Reply(version=client.put_with_ttl(request.key, request.value, request.milliseconds))
+            case "remaining_ttl":
+                remaining = client.remaining_ttl(request.key)
+                if remaining is None:
+                    return _Reply()
+                return _Reply(found=True, version=remaining.version, milliseconds=remaining.milliseconds)
             case "put_many":
                 return _Reply(versions=client.put_many([(pair.key, pair.value) for pair in request.pairs]))
             case "delete":
@@ -254,11 +263,13 @@ class _Runner:
                             conditions.append(diskey.AtValue(condition.key, condition.value))
                         case "range":
                             conditions.append(diskey.RangeCondition(condition.key, condition.end, condition.sequence))
-                effects: list[diskey.Put | diskey.Delete | diskey.Add] = []
+                effects: list[diskey.Put | diskey.PutWithTTL | diskey.Delete | diskey.Add] = []
                 for effect in request.effects:
                     match effect.kind:
                         case "put":
                             effects.append(diskey.Put(effect.key, effect.value))
+                        case "put_with_ttl":
+                            effects.append(diskey.PutWithTTL(effect.key, effect.value, effect.milliseconds))
                         case "delete":
                             effects.append(diskey.Delete(effect.key))
                         case "add":

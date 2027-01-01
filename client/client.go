@@ -46,8 +46,10 @@ const (
 	statusRefused = 1
 
 	flagKeysOnly = 1
-	flagReverse  = 2
-	flagResume   = 4
+	// This flag belongs to a Get, and the flag of the same value to a scan.
+	flagRemainingTTL = 2
+	flagReverse      = 2
+	flagResume       = 4
 
 	groupingNone        = 0
 	groupingByDelimiter = 1
@@ -58,9 +60,10 @@ const (
 	conditionRange   = 2
 	conditionValue   = 3
 
-	effectPut    = 0
-	effectDelete = 1
-	effectAdd    = 2
+	effectPut        = 0
+	effectDelete     = 1
+	effectAdd        = 2
+	effectPutWithTTL = 3
 )
 
 // defaultTimeout is the Timeout of a new Client.
@@ -103,6 +106,12 @@ type Group struct {
 type Previous struct {
 	Version uint64
 	Entry   *Entry
+}
+
+// A RemainingTTL holds a key's version and the milliseconds that are left of its TTL, which are nil for a key without one.
+type RemainingTTL struct {
+	Milliseconds *uint64
+	Version      uint64
 }
 
 // A Lease says whether the owner holds the lease, and holds the holder's expiry on the server's clock, in
@@ -161,7 +170,7 @@ func (c AtValue) appendCondition(body []byte) []byte {
 	return appendBytes(conditionHead(body, c.Key, conditionValue, 0), c.Value)
 }
 
-// An Effect is a Put, Delete, or Add.
+// An Effect is a Put, PutWithTTL, Delete, or Add.
 type Effect interface {
 	appendEffect(body []byte) []byte
 	key() []byte
@@ -170,6 +179,13 @@ type Effect interface {
 type Put struct{ Key, Value []byte }
 
 type Delete struct{ Key []byte }
+
+// PutWithTTL puts a key with a time to live (TTL), after which the server deletes it. docs/protocol.md states the least
+// and the greatest TTL.
+type PutWithTTL struct {
+	Key, Value   []byte
+	Milliseconds uint64
+}
 
 // Add adds Amount to the decimal counter under the key, where a missing key counts as 0.
 type Add struct {
@@ -181,6 +197,10 @@ func (e Put) appendEffect(body []byte) []byte {
 	return appendBytes(appendBytes(append(body, effectPut), e.Key), e.Value)
 }
 
+func (e PutWithTTL) appendEffect(body []byte) []byte {
+	return binary.BigEndian.AppendUint64(appendBytes(appendBytes(append(body, effectPutWithTTL), e.Key), e.Value), e.Milliseconds)
+}
+
 func (e Delete) appendEffect(body []byte) []byte {
 	return appendBytes(append(body, effectDelete), e.Key)
 }
@@ -190,6 +210,8 @@ func (e Add) appendEffect(body []byte) []byte {
 }
 
 func (e Put) key() []byte { return e.Key }
+
+func (e PutWithTTL) key() []byte { return e.Key }
 
 func (e Delete) key() []byte { return e.Key }
 
@@ -435,11 +457,7 @@ func (c *Client) number(body []byte) (uint64, error) {
 }
 
 func (c *Client) get(key []byte, flags byte, version uint64) (Entry, bool, error) {
-	body := binary.BigEndian.AppendUint64(append(appendBytes(append(c.getBody[:0], operationGet), key), flags), version)
-	if cap(body) <= maxKeptFrameBytes {
-		c.getBody = body
-	}
-	reply, err := c.call(body)
+	reply, err := c.callGet(key, flags, version)
 	if err != nil || !reply.flag() {
 		return Entry{}, false, errors.Join(err, reply.err)
 	}
@@ -450,6 +468,15 @@ func (c *Client) get(key []byte, flags byte, version uint64) (Entry, bool, error
 	return entry, reply.err == nil, reply.err
 }
 
+// callGet sends a get with its flags and the version of the value that the caller holds.
+func (c *Client) callGet(key []byte, flags byte, version uint64) (fields, error) {
+	body := binary.BigEndian.AppendUint64(append(appendBytes(append(c.getBody[:0], operationGet), key), flags), version)
+	if cap(body) <= maxKeptFrameBytes {
+		c.getBody = body
+	}
+	return c.call(body)
+}
+
 // Get returns the key's Entry, and false for a key that the project lacks.
 func (c *Client) Get(key []byte) (Entry, bool, error) { return c.get(key, 0, 0) }
 
@@ -457,6 +484,22 @@ func (c *Client) Get(key []byte) (Entry, bool, error) { return c.get(key, 0, 0) 
 func (c *Client) Version(key []byte) (uint64, bool, error) {
 	entry, found, err := c.get(key, flagKeysOnly, 0)
 	return entry.Version, found, err
+}
+
+// RemainingTTL returns what is left of the key's TTL, and false for a key that the project lacks.
+func (c *Client) RemainingTTL(key []byte) (RemainingTTL, bool, error) {
+	reply, err := c.callGet(key, flagKeysOnly|flagRemainingTTL, 0)
+	if err != nil || !reply.flag() {
+		return RemainingTTL{}, false, errors.Join(err, reply.err)
+	}
+	remaining := RemainingTTL{Version: reply.uint64()}
+	reply.flag()
+	// The reply holds the milliseconds plus 1, or 0 for a key without a TTL.
+	if milliseconds := reply.uint64(); milliseconds > 0 {
+		milliseconds--
+		remaining.Milliseconds = &milliseconds
+	}
+	return remaining, reply.err == nil, reply.err
 }
 
 // GetIfVersionDiffers is Get, with a nil Value while the key is at the caller's version.
@@ -684,6 +727,12 @@ func (c *Client) PutReturningPrevious(key, value []byte) (Previous, error) {
 // delete removed.
 func (c *Client) DeleteReturningPrevious(key []byte) (Previous, error) {
 	return c.previous(key, request(operationDeleteReturningPrevious, key))
+}
+
+// PutWithTTL puts the key with a TTL and returns its new version.
+func (c *Client) PutWithTTL(key, value []byte, milliseconds uint64) (uint64, error) {
+	result, _, err := c.Transaction(nil, []Effect{PutWithTTL{key, value, milliseconds}})
+	return result.Sequence, err
 }
 
 // Delete removes the key and returns the sequence number of the removal.

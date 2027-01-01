@@ -300,20 +300,23 @@ func TestClientsTransaction(t *testing.T) {
 	})
 }
 
+// transactIf sends a transaction with one condition and reports whether the server applied its effects.
+func transactIf(t *testing.T, sender clientUnderTest, required client.Condition, effects ...client.Effect) bool {
+	t.Helper()
+	_, applied, err := sender.Transaction([]client.Condition{required}, effects)
+	return must(applied, err)(t)
+}
+
 func TestClientsValueConditions(t *testing.T) {
 	forEachClientFixture(t, func(t *testing.T, fixture clientFixture) {
 		one, k := fixture.one, []byte("k")
 		must(one.Put(k, []byte("one")))(t)
-		applied := func(required client.Condition, effects ...client.Effect) bool {
-			_, applied, err := one.Transaction([]client.Condition{required}, effects)
-			return must(applied, err)(t)
-		}
 		remove := client.Delete{Key: k}
-		expectEqual(t, applied(client.AtValue{Key: k, Value: []byte("two")}, remove), false)
-		expectEqual(t, applied(client.AtValue{Key: k, Value: []byte("on")}, remove), false)
-		expectEqual(t, applied(client.AtValue{Key: []byte("absent")}), false)
-		expectEqual(t, applied(client.AtValue{Key: k, Value: []byte("one")}, client.Put{Key: k}), true)
-		expectEqual(t, applied(client.AtValue{Key: k}, remove), true)
+		expectEqual(t, transactIf(t, one, client.AtValue{Key: k, Value: []byte("two")}, remove), false)
+		expectEqual(t, transactIf(t, one, client.AtValue{Key: k, Value: []byte("on")}, remove), false)
+		expectEqual(t, transactIf(t, one, client.AtValue{Key: []byte("absent")}), false)
+		expectEqual(t, transactIf(t, one, client.AtValue{Key: k, Value: []byte("one")}, client.Put{Key: k}), true)
+		expectEqual(t, transactIf(t, one, client.AtValue{Key: k}, remove), true)
 		_, found, err := one.Get(k)
 		expectEqual(t, []any{found, err}, []any{false, nil})
 	})
@@ -362,6 +365,69 @@ func TestClientsReadSetAgainstTheServer(t *testing.T) {
 		expectStatus(t, err, statusInvalid)
 		_, _, err = one.Transaction([]client.Condition{client.RangeCondition{Sequence: must(one.Sequence())(t) + 1}}, nil)
 		expectStatus(t, err, statusInvalid)
+	})
+}
+
+// TestClientsLock acquires, renews, and releases a lock with a transaction for each step, and retries a step whose reply
+// was lost.
+func TestClientsLock(t *testing.T) {
+	forEachClientFixture(t, func(t *testing.T, fixture clientFixture) {
+		one, lock, mine, yours := fixture.one, []byte("lock"), []byte("my token"), []byte("your token")
+		acquire := func(token []byte, milliseconds uint64) bool {
+			t.Helper()
+			return transactIf(t, one, client.Absent{Key: lock}, client.PutWithTTL{Key: lock, Value: token, Milliseconds: milliseconds})
+		}
+		renew := func(token []byte, milliseconds uint64) bool {
+			t.Helper()
+			return transactIf(t, one, client.AtValue{Key: lock, Value: token}, client.PutWithTTL{Key: lock, Value: token, Milliseconds: milliseconds})
+		}
+		release := func(token []byte) bool {
+			t.Helper()
+			return transactIf(t, one, client.AtValue{Key: lock, Value: token}, client.Delete{Key: lock})
+		}
+		expectEqual(t, acquire(mine, 60_000), true)
+		expectEqual(t, acquire(yours, 60_000), false)
+		expectEqual(t, renew(yours, 60_000), false)
+		expectEqual(t, release(yours), false)
+		// A client that lost the reply of its acquisition sends it again, and then renews.
+		expectEqual(t, acquire(mine, 60_000), false)
+		expectEqual(t, renew(mine, 120_000), true)
+		remaining, found, err := one.RemainingTTL(lock)
+		if err != nil || !found || remaining.Milliseconds == nil || *remaining.Milliseconds <= 60_000 || *remaining.Milliseconds > 120_000 {
+			t.Fatalf("the renewed lock's remaining TTL is %+v, %v, %v", remaining, found, err)
+		}
+		expectEqual(t, transactIf(t, one, client.AtValue{Key: lock, Value: mine}, client.Put{Key: []byte("written"), Value: []byte("v")}), true)
+		expectEqual(t, release(mine), true)
+		expectEqual(t, release(mine), false)
+		expectEqual(t, acquire(yours, 1), true)
+		// An expired lock passes to the next holder without a release.
+		for deadline := time.Now().Add(10 * time.Second); !acquire(mine, 60_000); {
+			if time.Now().After(deadline) {
+				t.Fatal("the lock with a TTL of a millisecond is still held")
+			}
+		}
+		expectEqual(t, renew(yours, 60_000), false)
+		expectEqual(t, transactIf(t, one, client.AtValue{Key: lock, Value: yours}, client.Put{Key: []byte("written"), Value: []byte("late")}), false)
+	})
+}
+
+func TestClientsPutWithTTL(t *testing.T) {
+	forEachClientFixture(t, func(t *testing.T, fixture clientFixture) {
+		one, k := fixture.one, []byte("k")
+		_, found, err := one.RemainingTTL(k)
+		expectEqual(t, found || err != nil, false)
+		version := must(one.PutWithTTL(k, []byte("v"), maxTTLMilliseconds))(t)
+		remaining, found, err := one.RemainingTTL(k)
+		if err != nil || !found || remaining.Version != version || remaining.Milliseconds == nil || *remaining.Milliseconds > maxTTLMilliseconds || *remaining.Milliseconds < maxTTLMilliseconds-60_000 {
+			t.Fatalf("the remaining TTL is %+v, %v, %v", remaining, found, err)
+		}
+		version = must(one.Put(k, []byte("v")))(t)
+		remaining, found, err = one.RemainingTTL(k)
+		if err != nil || !found || remaining != (client.RemainingTTL{Version: version}) {
+			t.Fatalf("a put without a TTL leaves %+v, %v, %v", remaining, found, err)
+		}
+		_, err = one.PutWithTTL(k, nil, 0)
+		expectStatus(t, err, statusMalformed)
 	})
 }
 

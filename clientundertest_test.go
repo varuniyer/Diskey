@@ -56,6 +56,8 @@ type clientUnderTest interface {
 	DeleteReturningPrevious(key []byte) (client.Previous, error)
 	DeleteRange(start []byte, end *[]byte, limit *uint32) (uint64, error)
 	Transaction(conditions []client.Condition, effects []client.Effect) (client.Result, bool, error)
+	PutWithTTL(key, value []byte, milliseconds uint64) (uint64, error)
+	RemainingTTL(key []byte) (client.RemainingTTL, bool, error)
 	Lease(key, owner []byte, milliseconds uint64) (client.Lease, error)
 	SetCredential(name, password string) error
 	DeleteCredential(name string) (bool, error)
