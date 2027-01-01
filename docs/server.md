@@ -35,6 +35,14 @@ A peer of a Unix socket runs on the server's machine and has no IP address, so `
 
 The server writes its log to standard error. Its first line names the address that it listens on, which shows the port when `-listen` asks for port 0. On SIGTERM or SIGINT the server finishes the commit and the checkpoint in progress, closes the store, and exits.
 
+## Expiry
+
+Each commit first deletes the keys whose expiry has passed, and then applies the clients' writes. Without a write, a timer starts such a commit at the next expiry, at least 100 milliseconds after the commit before it. One commit deletes at most 4,096 expired keys. While more remain, the next commit follows at once and takes the writes that arrived meanwhile.
+
+The server reads the system's clock at its start and then follows the monotonic clock. Expiries therefore keep their timing through a step of the system's clock until the next start. A wrong clock at the start shifts the expiries of the keys that the store already holds. Set the system's clock before the server starts.
+
+After a failed commit, or a failure to find or delete expired keys, the server logs the error and leaves expired keys in place for a minute. The commits of that minute still hold the clients' writes.
+
 ## Jobs
 
 With `-jobs-listen` the server opens a port for jobs beside the one of `-listen`, for programs that hold one key which I made in advance, such as batch jobs that start on machines I never registered. `-listen` keeps its own clients and rules.
@@ -63,7 +71,8 @@ With `-metrics-listen` the server answers `GET /metrics` over plain HTTP in Prom
 | --- | --- |
 | `diskey_requests_total{operation}` | This counts request frames by operation (see [Protocol](protocol.md)). |
 | `diskey_replies_total{status}` | This counts replies by status, those to first frames included. |
-| `diskey_commits_total` and `diskey_commit_failures_total` | These count the groups of writes that committed and the groups whose commit failed. |
+| `diskey_expired_keys_total` | This counts the keys that the server deleted at their expiry (see [Expiry](#expiry)). |
+| `diskey_commits_total` and `diskey_commit_failures_total` | These count the commits that succeeded and those that failed. Each commit holds a group of writes, the deletes of expired keys, or both. |
 | `diskey_sequence` | This is the sequence number of the last commit. |
 | `diskey_connections` and `diskey_snapshots` | These count the open client connections and the snapshots that they hold. |
 | `go_memstats_heap_alloc_bytes` and `go_goroutines` | These report the bytes of allocated heap objects and the number of goroutines. |

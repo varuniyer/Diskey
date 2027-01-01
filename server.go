@@ -58,6 +58,7 @@ type limits struct {
 	returnedBytes          int
 	backupChunkBytes       int
 	failCommit             func() bool
+	clock                  func() time.Time
 	stallTimeout           time.Duration
 	snapshotLifetime       time.Duration
 }
@@ -91,7 +92,9 @@ func newServer(opened *store.Store, admin *pbkdf2passwords.Check, adminNetworks 
 	if err != nil {
 		return nil, err
 	}
-	server := &server{limits: limits{maxConnections, maxJobs, authenticationDeadline, idleTimeout, groupBytes, returnedBytes, backupChunkBytes, nil, defaultStallTimeout, snapshotLifetime}, store: opened,
+	// The clock follows the monotonic clock, so expiries keep their timing through a step of the system's clock.
+	start := time.Now()
+	server := &server{limits: limits{maxConnections, maxJobs, authenticationDeadline, idleTimeout, groupBytes, returnedBytes, backupChunkBytes, nil, func() time.Time { return start.Add(time.Since(start)) }, defaultStallTimeout, snapshotLifetime}, store: opened,
 		snapshots:        make(chan struct{}, maxSnapshots),
 		requestSemaphore: newByteSemaphore(semaphoreBytes), replySemaphore: newByteSemaphore(semaphoreBytes),
 		pending: make(chan *submission, maxConnections), administering: make(chan struct{}, 1), backups: make(chan struct{}, concurrentBackups),

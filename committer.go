@@ -33,12 +33,23 @@ type submission struct {
 	done   chan struct{}
 }
 
+// expiryRetry is how long the server leaves expired keys in place after a failure.
+const expiryRetry = time.Minute
+
 // commitGroups runs without end. It collects submissions for store.GroupCommitWait from the first one, or
-// until they hold groupBytes, and commits them together, so their writes share the commit's syncs.
+// until they hold groupBytes, and commits them together, so their writes share the commit's syncs. Each commit
+// deletes expired keys before its writes, and an expiry starts a commit when no write does.
 func (server *server) commitGroups() {
+	expiryTimer := time.NewTimer(0)
+	var expiryResumesAt time.Time
 	for {
-		group := []*submission{<-server.pending}
-		size := group[0].size
+		var group []*submission
+		size := 0
+		select {
+		case first := <-server.pending:
+			group, size = append(group, first), first.size
+		case <-expiryTimer.C:
+		}
 		timer := time.NewTimer(store.GroupCommitWait)
 	collect:
 		for size < server.limits.groupBytes {
@@ -52,15 +63,23 @@ func (server *server) commitGroups() {
 		}
 		timer.Stop()
 		// Every lease of the group takes its expiry from this one reading of the clock.
-		now := time.Now()
+		now := server.limits.clock()
+		nowMilliseconds, isExpiring := uint64(now.UnixMilli()), !now.Before(expiryResumesAt)
+		expired, returned := 0, 0
+		var expiryErr error
 		err := server.store.Update(func(transaction *store.Transaction) error {
-			first, returned := group[0].writes[0], 0
+			if isExpiring {
+				expired, expiryErr = transaction.Expire(nowMilliseconds, deletedKeysPerCommit)
+			}
+			isFirst := expired == 0
 			for _, submitted := range group {
 				for _, queued := range submitted.writes {
-					// Each write takes a sequence number of its own, so a version names one write's value.
-					if queued != first {
+					// Each write takes a sequence number of its own, so a version names one write's value. The deletes
+					// of the expired keys share one number, which precedes the writes' numbers.
+					if !isFirst {
 						transaction.Advance()
 					}
+					isFirst = false
 					queued.reply = apply(transaction, queued, now, &returned, server.limits.returnedBytes)
 				}
 			}
@@ -72,8 +91,9 @@ func (server *server) commitGroups() {
 		if err != nil {
 			server.metrics.commitFailures.Add(1)
 			log.Print("A commit failed: ", err)
-		} else {
+		} else if len(group) > 0 || expired > 0 {
 			server.metrics.commits.Add(1)
+			server.metrics.expiredKeys.Add(uint64(expired))
 		}
 		for _, submitted := range group {
 			if err != nil {
@@ -83,8 +103,30 @@ func (server *server) commitGroups() {
 			}
 			close(submitted.done)
 		}
-		if err := server.store.CheckpointIfDue(); err != nil {
-			log.Print("A checkpoint failed: ", err)
+		if checkpointErr := server.store.CheckpointIfDue(); checkpointErr != nil {
+			log.Print("A checkpoint failed: ", checkpointErr)
+		}
+		var nextExpiry uint64
+		var found bool
+		if err == nil && expiryErr == nil && isExpiring {
+			nextExpiry, found, expiryErr = server.store.NextExpiry()
+		}
+		if expiryErr != nil {
+			log.Print("The expired keys stay for now: ", expiryErr)
+		}
+		if err != nil || expiryErr != nil {
+			expiryResumesAt = now.Add(expiryRetry)
+		}
+		switch {
+		case now.Before(expiryResumesAt):
+			expiryTimer.Reset(expiryResumesAt.Sub(now))
+		case !found:
+			expiryTimer.Stop()
+		case nextExpiry <= nowMilliseconds:
+			expiryTimer.Reset(0)
+		default:
+			// The bound of a minute keeps a distant expiry inside the range of a Duration.
+			expiryTimer.Reset(time.Duration(min(max(nextExpiry-nowMilliseconds, 100), 60_000)) * time.Millisecond)
 		}
 	}
 }

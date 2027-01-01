@@ -37,6 +37,7 @@ type metrics struct {
 	replies                 [len(statusNames)]atomic.Uint64
 	connections             atomic.Int64
 	commits, commitFailures atomic.Uint64
+	expiredKeys             atomic.Uint64
 }
 
 // count counts a request of an operation that the protocol defines.
@@ -68,8 +69,9 @@ func (server *server) writeMetrics(response http.ResponseWriter, _ *http.Request
 	for status, name := range statusNames {
 		fmt.Fprintf(response, "diskey_replies_total{status=%q} %d\n", name, server.metrics.replies[status].Load())
 	}
-	single("diskey_commits_total", "counter", "Groups of writes that committed.", server.metrics.commits.Load())
-	single("diskey_commit_failures_total", "counter", "Groups of writes whose commit failed.", server.metrics.commitFailures.Load())
+	single("diskey_commits_total", "counter", "This counts the commits that succeeded.", server.metrics.commits.Load())
+	single("diskey_commit_failures_total", "counter", "This counts the commits that failed.", server.metrics.commitFailures.Load())
+	single("diskey_expired_keys_total", "counter", "This counts the keys that the server deleted at their expiry.", server.metrics.expiredKeys.Load())
 	single("diskey_sequence", "gauge", "The sequence number of the last commit.", sequence)
 	single("diskey_connections", "gauge", "Open client connections.", uint64(server.metrics.connections.Load()))
 	single("diskey_snapshots", "gauge", "Snapshots that connections hold.", uint64(len(server.snapshots)))
