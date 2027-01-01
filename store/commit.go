@@ -47,22 +47,22 @@ func (transaction *Transaction) Sequence() uint64 { return transaction.sequence 
 // a commit gives each put a version of its own.
 func (transaction *Transaction) Advance() { transaction.sequence++ }
 
+func (transaction *Transaction) stage(added change) {
+	transaction.latest[added.key] = len(transaction.changes)
+	if transaction.changedKeys != nil {
+		transaction.changedKeys.set(added.key, item{})
+	}
+	transaction.changes = append(transaction.changes, added)
+}
+
 // Put sets a key's value in the commit.
 func (transaction *Transaction) Put(key, value []byte) {
-	transaction.latest[string(key)] = len(transaction.changes)
-	if transaction.changedKeys != nil {
-		transaction.changedKeys.set(string(key), item{})
-	}
-	transaction.changes = append(transaction.changes, change{key: string(key), value: bytes.Clone(value), version: transaction.sequence})
+	transaction.stage(change{key: string(key), value: bytes.Clone(value), version: transaction.sequence})
 }
 
 // Delete removes a key in the commit.
 func (transaction *Transaction) Delete(key []byte) {
-	transaction.latest[string(key)] = len(transaction.changes)
-	if transaction.changedKeys != nil {
-		transaction.changedKeys.set(string(key), item{})
-	}
-	transaction.changes = append(transaction.changes, change{key: string(key), isDelete: true})
+	transaction.stage(change{key: string(key), isDelete: true})
 }
 
 // Update runs write and commits its changes as one record that starts at the next sequence number. The
