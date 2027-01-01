@@ -225,6 +225,14 @@ func (store *Store) load() (err error) {
 	if err := writeRoot(pages, root); err != nil {
 		return err
 	}
+	if root.Magic != rootMagic {
+		// The root with the magic rootMagic goes into the other slot, as a checkpoint's does, so a power cut during its write
+		// leaves the chosen root whole.
+		root.Magic, root.Generation = rootMagic, root.Generation+1
+		if err := writeRoot(pages, root); err != nil {
+			return err
+		}
+	}
 	store.free, store.valueFiles, store.deleted = pages.readMeta(root)
 	store.pages, store.root = pages, root
 	store.delta = newIndex()

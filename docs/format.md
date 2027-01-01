@@ -52,7 +52,9 @@ A chain of pages holds a node that exceeds one page, and another chain holds the
 
 ### Roots
 
-Pages 0 and 1 are the two root slots. A root's data is the magic `GLB3`, the generation in 8 bytes, then the root node's page in 4 bytes and 1 byte that is 1 when the tree holds a key, the number of pages that the tree covers in 4 bytes, the first page of the meta data in 4 bytes and 1 byte that is 1 when the root has meta data, then the number of the segment that follows the checkpoint and the chained checksum at that segment's start in 4 bytes each, and the sequence number there in 8 bytes. A root goes into the slot of its generation modulo 2, and the store opens with the verifying root of the higher generation. A failed read of a slot fails the open, and so does a slot whose checksum holds and whose data has another magic.
+Pages 0 and 1 are the two root slots. A root's data is the magic `GLB4`, the generation in 8 bytes, then the root node's page in 4 bytes and 1 byte that is 1 when the tree holds a key, the number of pages that the tree covers in 4 bytes, the first page of the meta data in 4 bytes and 1 byte that is 1 when the root has meta data, then the number of the segment that follows the checkpoint and the chained checksum at that segment's start in 4 bytes each, and the sequence number there in 8 bytes. The root ends with the root page of the tree of expiries in 4 bytes and 1 byte that is 1 when that tree holds an entry. Every store writes the two fields as zero. A root goes into the slot of its generation modulo 2, and the store opens with the verifying root of the higher generation. A failed read of a slot fails the open, and so does a slot whose checksum holds and whose data has an unknown magic.
+
+A root with the magic `GLB3` has the format without expiries, and it ends before the tree of expiries. `Open` reads it, and writes the same checkpoint as a `GLB4` root of the next generation into the other slot. The tree's pages and the log stay as they are.
 
 ### Nodes
 

@@ -2,6 +2,7 @@ package store
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -15,11 +16,12 @@ const treeName = "data.btree"
 // temporaryTreeName is the name under which a backup writes a tree before it takes treeName.
 const temporaryTreeName = treeName + ".tmp"
 
-var rootMagic = [4]byte{'G', 'L', 'B', '3'}
+// A root of the format without expiries starts with rootMagicWithoutExpiries and ends before Expiries.
+var rootMagic, rootMagicWithoutExpiries = [4]byte{'G', 'L', 'B', '4'}, [4]byte{'G', 'L', 'B', '3'}
 
-// A rootRecord is a checkpoint: the tree's root page, the pages of the file that it covers, and the first page of its
-// meta data (free list, value files, and deleted keys). The log from Segment on follows it, where Checksum and
-// Sequence are the chained checksum and sequence number at Segment's start. It lies in page Generation modulo 2.
+// A rootRecord is a checkpoint, in page Generation modulo 2: the roots of the trees of keys and of expiries, the pages
+// that it covers, and the first page of its meta data (free list, value files, and deleted keys). The log from Segment on
+// follows it, where Checksum and Sequence are the chained checksum and sequence number at Segment's start.
 type rootRecord struct {
 	Magic             [4]byte
 	Generation        uint64
@@ -28,6 +30,7 @@ type rootRecord struct {
 	Meta              pageLink
 	Segment, Checksum uint32
 	Sequence          uint64
+	Expiries          pageLink
 }
 
 // readRoot returns the newer of the two root slots that verify, and found is false for a file without one. A slot of
@@ -42,8 +45,11 @@ func readRoot(pages *pager) (root rootRecord, found bool, err error) {
 		if err != nil {
 			return root, false, err
 		}
-		if _, err := binary.Decode(data, binary.BigEndian, &held); err != nil || held.Magic != rootMagic {
-			return root, false, fmt.Errorf("the root slot %d has another format than %s, which this release reads", slot, rootMagic)
+		if bytes.HasPrefix(data, rootMagicWithoutExpiries[:]) {
+			data = append(data, make([]byte, binary.Size(held.Expiries))...)
+		}
+		if _, err := binary.Decode(data, binary.BigEndian, &held); err != nil || held.Magic != rootMagic && held.Magic != rootMagicWithoutExpiries {
+			return root, false, fmt.Errorf("the root slot %d has another format than %s and %s, which this release reads", slot, rootMagic, rootMagicWithoutExpiries)
 		}
 		if held.Generation > root.Generation {
 			root, found = held, true
@@ -55,6 +61,9 @@ func readRoot(pages *pager) (root rootRecord, found bool, err error) {
 func rootPage(root rootRecord) (number uint32, page []byte) {
 	number = uint32(root.Generation % 2)
 	data, _ := binary.Append(nil, binary.BigEndian, root)
+	if root.Magic == rootMagicWithoutExpiries {
+		data = data[:len(data)-binary.Size(root.Expiries)]
+	}
 	return number, encodePage(number, pageLink{}, data)
 }
 
