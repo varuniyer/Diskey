@@ -44,9 +44,14 @@ func (conditionToCheck *valueCondition) holds(value string, found bool) bool {
 // expirySeparator stands between a value and its expiry in a model and in contents.
 const expirySeparator = "\x00expires "
 
-// expiring returns what a model and contents hold for a value with an expiry.
+// expiring returns what a model and contents hold for a value with an expiry, and valueOf returns the value.
 func expiring(value string, expiry uint64) string {
 	return fmt.Sprint(value, expirySeparator, expiry)
+}
+
+func valueOf(held string) string {
+	value, _, _ := strings.Cut(held, expirySeparator)
+	return value
 }
 
 var errCondition = errors.New("the condition fails")
@@ -98,8 +103,7 @@ func equalTo(found map[string]string) func(map[string]string) bool {
 // applyStep applies a commit to the model and reports whether its condition held.
 func applyStep(model map[string]string, workloadStep step) bool {
 	if conditionToCheck := workloadStep.condition; conditionToCheck != nil {
-		held, found := model[conditionToCheck.key]
-		if value, _, _ := strings.Cut(held, expirySeparator); !conditionToCheck.holds(value, found) {
+		if held, found := model[conditionToCheck.key]; !conditionToCheck.holds(valueOf(held), found) {
 			return false
 		}
 	}

@@ -71,6 +71,8 @@ func runModel(seed uint64, operations int, directory string, onDisk, compress bo
 		for range 1 + random.IntN(1+random.IntN(6)) {
 			if random.IntN(3) == 0 {
 				workloadStep.changes = append(workloadStep.changes, change{key: key(), isDelete: true})
+			} else if random.IntN(3) == 0 {
+				workloadStep.changes = append(workloadStep.changes, change{key: key(), value: value(), expiry: uint64(random.IntN(50)), hasExpiry: true})
 			} else {
 				workloadStep.changes = append(workloadStep.changes, change{key: key(), value: value()})
 			}
@@ -82,6 +84,7 @@ func runModel(seed uint64, operations int, directory string, onDisk, compress bo
 		if random.IntN(4) == 0 {
 			workloadStep.condition = &valueCondition{key: key()}
 			held, found := model[workloadStep.condition.key]
+			held = valueOf(held)
 			workloadStep.condition.value, workloadStep.condition.absent = held, !found
 			if random.IntN(2) == 0 {
 				workloadStep.condition.value, workloadStep.condition.absent = held+"x", false
@@ -140,7 +143,7 @@ func runModel(seed uint64, operations int, directory string, onDisk, compress bo
 				got, _, found, err = reader.Get([]byte(wanted))
 				return err
 			})
-			if held, expected := model[wanted]; err != nil || found != expected || string(got) != held {
+			if held, expected := model[wanted]; err != nil || found != expected || string(got) != valueOf(held) {
 				return restarts, fmt.Errorf("%s: get(%s) = %q, %v, %v and the model holds %q, %v", when, wanted, got, found, err, held, expected)
 			}
 		case percentile < 70:
@@ -156,7 +159,7 @@ func runModel(seed uint64, operations int, directory string, onDisk, compress bo
 			var expected []string
 			for key, value := range model {
 				if strings.HasPrefix(key, prefix) {
-					expected = append(expected, key+"="+value)
+					expected = append(expected, key+"="+valueOf(value))
 				}
 			}
 			sort.Strings(expected)

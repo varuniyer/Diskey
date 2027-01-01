@@ -32,11 +32,18 @@ func (transaction *Transaction) Get(key []byte) (value []byte, version uint64, f
 // Version returns the version of a key once the transaction's changes so far are committed, and whether the key is
 // found, without reading its value.
 func (transaction *Transaction) Version(key []byte) (version uint64, found bool) {
-	if at, changed := transaction.latest[string(key)]; changed {
-		return transaction.changes[at].version, !transaction.changes[at].isDelete
-	}
-	held, found := transaction.store.find(string(key))
+	held, found := transaction.find(string(key))
 	return held.version, found
+}
+
+// find returns a key's item in the commit so far. The item of the commit's own change holds the version and the expiry
+// alone.
+func (transaction *Transaction) find(key string) (item, bool) {
+	if at, changed := transaction.latest[key]; changed {
+		latest := transaction.changes[at]
+		return item{version: latest.version, expiry: latest.expiry, hasExpiry: latest.hasExpiry}, !latest.isDelete
+	}
+	return transaction.store.find(key)
 }
 
 // Sequence returns the commit's last sequence number, which is the version of each key that it

@@ -27,7 +27,7 @@ type Condition struct {
 var ErrCounter = errors.New("the key holds another value than a counter in range")
 
 // Add adds an amount to the counter under a key and returns the sum. A counter is a value that
-// holds a 64-bit integer in decimal, and a key that the store lacks counts as 0.
+// holds a 64-bit integer in decimal, and a key that the store lacks counts as 0. The counter keeps its expiry.
 func (transaction *Transaction) Add(key []byte, amount int64) (sum int64, err error) {
 	value, _, found, err := transaction.Get(key)
 	if err != nil {
@@ -42,7 +42,12 @@ func (transaction *Transaction) Add(key []byte, amount int64) (sum int64, err er
 		return 0, fmt.Errorf("the counter %q at %d overflows with %d added: %w", key, sum, amount, ErrCounter)
 	}
 	sum += amount
-	transaction.Put(key, strconv.AppendInt(nil, sum, 10))
+	added := change{key: string(key), value: strconv.AppendInt(nil, sum, 10), version: transaction.sequence}
+	if found {
+		held, _ := transaction.find(added.key)
+		added.expiry, added.hasExpiry = held.expiry, held.hasExpiry
+	}
+	transaction.stage(added)
 	return sum, nil
 }
 
