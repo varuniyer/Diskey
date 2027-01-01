@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestDeleteRangeMatchesAMap runs commits of random puts, deletes, and range deletes, and applies each
@@ -182,41 +181,38 @@ func TestDeleteRangeInABatchThatFails(t *testing.T) {
 	}
 }
 
-// TestDeleteRangeRemovesLeasesAndRaisesVersions deletes a held lease, which the next owner then takes,
-// and puts a deleted key again at a version above its earlier one.
-func TestDeleteRangeRemovesLeasesAndRaisesVersions(t *testing.T) {
+// TestDeleteRangeRemovesExpiringKeysAndRaisesVersions deletes a key with an expiry and puts it again without one in
+// the same commit, at a version above its earlier one.
+func TestDeleteRangeRemovesExpiringKeysAndRaisesVersions(t *testing.T) {
 	store, err := openOn(newMemoryFileSystem(nil), "d")
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Unix(1_800_000_000, 0)
 	if err := store.Update(func(transaction *Transaction) error {
-		if _, taken, err := transaction.Lease([]byte("lease"), []byte("first"), time.Hour, now); err != nil || !taken {
-			t.Fatalf("the first lease returned %v, %v", taken, err)
-		}
+		transaction.PutWithExpiry([]byte("k"), []byte("first"), 5)
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	var earlier uint64
-	store.View(func(reader Reader) error { _, earlier, _, _ = reader.Get([]byte("lease")); return nil })
 	if err := store.Update(func(transaction *Transaction) error {
-		if deleted, _, _ := transaction.DeleteRange(Range{Prefix: []byte("lease")}, 10); deleted != 1 {
+		if deleted, _, _ := transaction.DeleteRange(Range{Prefix: []byte("k")}, 10); deleted != 1 {
 			t.Errorf("the range delete counts %d keys", deleted)
 		}
-		if _, taken, err := transaction.Lease([]byte("lease"), []byte("second"), time.Hour, now); err != nil || !taken {
-			t.Errorf("the lease after the range delete returned %v, %v", taken, err)
-		}
+		transaction.Put([]byte("k"), []byte("second"))
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	store.View(func(reader Reader) error {
-		if _, later, found, _ := reader.Get([]byte("lease")); !found || later <= earlier {
-			t.Errorf("the lease key holds the version %d after %d", later, earlier)
+	if err := store.Update(func(transaction *Transaction) error {
+		deleted, err := transaction.Expire(5, 10)
+		if deleted != 0 {
+			t.Errorf("the expiry of the deleted key deletes %d keys", deleted)
 		}
-		return nil
-	})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	requireGet(t, store, "k", "second", 2)
 }
 
 // TestDeleteRangeHoldsToItsPrefix deletes the range of a prefix of 0xff bytes and the keys

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"fmt"
 	"math/rand/v2"
 	"strings"
@@ -199,14 +198,6 @@ func TestAValueConditionSeesTheWritesOfItsOwnCommit(t *testing.T) {
 			t.Fatalf("pipelined write %d answers %v, %v", i, reply, err)
 		}
 	}
-}
-
-func TestALeaseReleasesItselfByValue(t *testing.T) {
-	_, address := startServer(t, nil, keepLimits)
-	client := newProject(t, address, nil, "one")
-	held := string(binary.BigEndian.AppendUint64(nil, client.must(t, statusOK, leaseRequest("lock", "me", 60_000)).uint64()))
-	client.must(t, statusRefused, transactionRequest([]condition{valueIs("lock", held+"you")}, deleteEffect("lock")))
-	client.must(t, statusOK, transactionRequest([]condition{valueIs("lock", held+"me")}, deleteEffect("lock")))
 }
 
 func TestValueConditionsStayInsideTheProject(t *testing.T) {

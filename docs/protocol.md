@@ -13,7 +13,7 @@ A reply's body starts with a status byte:
 | Status | Name | Meaning | The connection |
 | --- | --- | --- | --- |
 | 0 | OK | The server did what the request asked. The request's section lists the fields that follow. | stays open |
-| 1 | Refused | A transaction's condition failed, or another owner holds a lease. Nothing changed. | stays open |
+| 1 | Refused | A transaction's condition failed. Nothing changed. | stays open |
 | 2 | Malformed | The frame's body is another sequence of bytes than its operation's fields. | ends |
 | 3 | Forbidden | The operation belongs to the other type of credential (see [Credentials](credentials.md)). | stays open |
 | 4 | Authentication failed | The first frame's name and password differ from every credential that the server admits. | ends |
@@ -140,20 +140,6 @@ A counter is a value that holds a signed 64-bit integer in decimal digits, and a
 The server deletes a key at the end of its TTL (see [Expiry](server.md#expiry)). The TTL starts at the server's reading of its clock for the commit. An addition keeps the key's TTL, and every other put replaces or removes it. The delete takes a sequence number, so a condition for a range that held the key fails when its sequence number is lower than the delete's.
 
 The OK reply holds the write's sequence number in 8 bytes, then the number of additions in 4 bytes, then the sum of each addition in the effects' order, each in 8 bytes, signed. A transaction without effects changes nothing, and the number in its reply is free for the next write. The reply is Refused when a condition fails, a range condition included. It is Invalid when an addition's key holds another value than a counter or the sum leaves the 64-bit range, when a range condition names a sequence number after the store's last commit, and when the transaction exceeds a cap on its conditions (see [Limits](limits.md)).
-
-## Lease, Operation 8
-
-| Field | Content |
-| --- | --- |
-| bytes | the key |
-| bytes | the owner |
-| 8 bytes | the duration in milliseconds, at most 31,536,000,000, which is 365 days |
-
-The server gives the key's lease to the owner when the project lacks the key, the lease under it expired, or the owner already holds it. The lease then expires one duration after the server's reading of its clock for the write. The OK reply holds that expiry in 8 bytes, as nanoseconds since the Unix epoch. The Refused reply holds the present holder's expiry in the same form.
-
-The server reads its clock once for all the writes that it commits together, so every lease of a commit counts from one instant. A client compares the expiries that the server returned with each other, and it leaves its own clock out of every comparison.
-
-The key's value is the expiry in 8 bytes and then the owner, which a Get returns and a Put or a Delete replaces. The key and its value stay in the store after the lease expires. The reply is Invalid when the key holds a value of fewer than 8 bytes.
 
 ## Range Delete, Operation 10
 

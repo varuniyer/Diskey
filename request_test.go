@@ -35,8 +35,6 @@ func encodeRequest(decodedRequest request) []byte {
 		return appendBytes([]byte{decodedRequest.operation}, decodedRequest.key)
 	case operationTransaction:
 		return transactionRequest(decodedRequest.conditions, decodedRequest.effects)
-	case operationLease:
-		return leaseRequest(string(decodedRequest.key), string(decodedRequest.value), decodedRequest.milliseconds)
 	case operationBackup:
 		return binary.BigEndian.AppendUint64(appendBytes([]byte{operationBackup}, decodedRequest.backupID), decodedRequest.offset)
 	case operationSetCredential:
@@ -77,7 +75,6 @@ var definedRequests = [][]byte{
 	transactionRequest(nil, []effect{{operation: effectPutWithTTL, key: []byte("a"), value: []byte("1"), ttlMilliseconds: 1}, {operation: effectPutWithTTL, ttlMilliseconds: maxTTLMilliseconds}}),
 	{operationGet, 0, 0, 0, 1, 'k', flagRemainingTTL, 0, 0, 0, 0, 0, 0, 0, 0},
 	{operationGet, 0, 0, 0, 1, 'k', flagKeysOnly | flagRemainingTTL, 0, 0, 0, 0, 0, 0, 0, 0},
-	leaseRequest("k", "owner", maxLeaseMilliseconds),
 	setCredentialRequest("name", "password"),
 	setCompressionDictionaryRequest(1, []byte("dictionary")),
 	setCompressionDictionaryRequest(1<<32-1, nil),
@@ -96,6 +93,7 @@ var malformedRequests = map[string][]byte{
 	"the operation 24":                                         {24},
 	"a sequence request with a field":                          {operationSequence, 0},
 	"the operation 23":                                         {23},
+	"the retired operation 8":                                  {8, 0, 0, 0, 1, 'k', 0, 0, 0, 1, 'o', 0, 0, 0, 0, 0, 0, 0, 1},
 	"a dictionary request without its bytes":                   setCompressionDictionaryRequest(1, []byte("d"))[:6],
 	"a dictionary request with a byte at its end":              append(setCompressionDictionaryRequest(1, []byte("d")), 0),
 	"a backup request with a byte at its end":                  {operationBackup, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
@@ -138,7 +136,6 @@ var malformedRequests = map[string][]byte{
 	"a put with a TTL of 0":                                    transactionRequest(nil, []effect{{operation: effectPutWithTTL, key: []byte("k")}}),
 	"a put with a TTL of more than 36,500 days":                transactionRequest(nil, []effect{{operation: effectPutWithTTL, key: []byte("k"), ttlMilliseconds: maxTTLMilliseconds + 1}}),
 	"a transaction without its effect count":                   {operationTransaction, 0, 0, 0, 0},
-	"a lease of more than 365 days":                            leaseRequest("k", "o", maxLeaseMilliseconds+1),
 	"a credential list with a field":                           {operationListCredentials, 0},
 }
 
@@ -215,10 +212,6 @@ func rangeDeleteRequest(start, end string, limit uint32) []byte {
 
 func countRequest(prefix string, grouping byte, parameter uint32) []byte {
 	return binary.BigEndian.AppendUint32(append(appendBytes([]byte{operationCount}, []byte(prefix)), grouping), parameter)
-}
-
-func leaseRequest(key, owner string, milliseconds uint64) []byte {
-	return binary.BigEndian.AppendUint64(appendBytes(appendBytes([]byte{operationLease}, []byte(key)), []byte(owner)), milliseconds)
 }
 
 func setCredentialRequest(name, password string) []byte {

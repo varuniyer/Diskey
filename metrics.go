@@ -14,7 +14,7 @@ import (
 // operationNames are the label values of the requests' operations.
 var operationNames = [...]string{
 	operationGet: "get", operationMultiGet: "multi_get", operationScan: "scan", operationCount: "count",
-	operationPut: "put", operationDelete: "delete", operationTransaction: "transaction", operationLease: "lease",
+	operationPut: "put", operationDelete: "delete", operationTransaction: "transaction",
 	operationRangeScan: "range_scan", operationRangeDelete: "range_delete", operationSequence: "sequence",
 	operationPutReturningPrevious: "put_returning_previous", operationDeleteReturningPrevious: "delete_returning_previous",
 	operationHoldSnapshot: "hold_snapshot", operationReleaseSnapshot: "release_snapshot",

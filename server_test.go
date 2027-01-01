@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/varuniyer/Diskey/store"
 )
@@ -144,20 +143,6 @@ func TestEachOperationOverTCPAndTLS(t *testing.T) {
 			if _, _, found := client.get(t, "q"); found {
 				t.Fatal("a transaction with a refused add put its first key")
 			}
-			before := time.Now()
-			expiry := time.Unix(0, int64(client.must(t, statusOK, leaseRequest("lease", "me", 60_000)).uint64()))
-			if expiry.Before(before.Add(time.Minute)) || expiry.After(time.Now().Add(time.Minute)) {
-				t.Fatalf("a lease of a minute at %v expires at %v", before, expiry)
-			}
-			if holder := client.must(t, statusRefused, leaseRequest("lease", "you", 1)).uint64(); int64(holder) != expiry.UnixNano() {
-				t.Fatalf("a refused lease returns the expiry %d, and the holder's is %d", holder, expiry.UnixNano())
-			}
-			if renewed := client.must(t, statusOK, leaseRequest("lease", "me", 1)).uint64(); int64(renewed) >= expiry.UnixNano() {
-				t.Fatal("the owner's lease of a millisecond expires after its lease of a minute")
-			}
-			time.Sleep(5 * time.Millisecond)
-			client.must(t, statusOK, leaseRequest("lease", "you", 1))
-			client.must(t, statusInvalid, leaseRequest("a/1", "me", 1))
 			for _, key := range []string{"rd/1", "rd/2", "rd/3", "rd0"} {
 				client.must(t, statusOK, putRequest(key, "v"))
 			}
@@ -182,17 +167,15 @@ func TestEachOperationOverTCPAndTLS(t *testing.T) {
 }
 
 // TestPipelinedWritesShareOneCommit sends writes in one segment to a committer that collects
-// nothing. The committer reads the clock once for a commit, so equal expiries show one commit.
+// nothing.
 func TestPipelinedWritesShareOneCommit(t *testing.T) {
-	_, address := startServer(t, nil, func(serverLimits *limits) { serverLimits.groupBytes = 0 })
+	runningServer, address := startServer(t, nil, func(serverLimits *limits) { serverLimits.groupBytes = 0 })
 	client := newProject(t, address, nil, "one")
 	alone := client.must(t, statusOK, putRequest("alone", "")).uint64()
+	commits := runningServer.metrics.commits.Load()
 	var frames []byte
 	for i := range 100 {
 		body := putRequest(fmt.Sprint("k", i), "v")
-		if i%2 == 1 {
-			body = leaseRequest(fmt.Sprint("lease", i), "me", 1000)
-		}
 		frames = append(append(frames, uint32Bytes(uint32(len(body)))...), body...)
 	}
 	// A get behind the writes ends their submission and reads their commit.
@@ -201,32 +184,23 @@ func TestPipelinedWritesShareOneCommit(t *testing.T) {
 	if _, err := client.socket.Write(frames); err != nil {
 		t.Fatal(err)
 	}
-	var expiry uint64
 	for i := range 100 {
 		reply, err := client.receive()
 		if err != nil || len(reply) != 9 || reply[0] != statusOK {
 			t.Fatalf("the write %d answers %q, %v", i, reply, err)
 		}
-		number := binary.BigEndian.Uint64(reply[1:])
-		if i%2 == 0 && number != alone+1+uint64(i) {
+		if number := binary.BigEndian.Uint64(reply[1:]); number != alone+1+uint64(i) {
 			t.Fatalf("the put %d takes the version %d, and the write before the pipeline took %d", i, number, alone)
-		}
-		if i == 1 {
-			expiry = number
-		}
-		if i%2 == 1 && number != expiry {
-			t.Fatalf("the lease %d expires at %d, and the first lease of its commit at %d", i, number, expiry)
 		}
 	}
 	if reply, err := client.receive(); err != nil || !bytes.HasSuffix(reply, []byte{0, 0, 0, 1, 'v'}) {
 		t.Fatalf("the get behind the writes answers %q, %v", reply, err)
 	}
+	if count := runningServer.metrics.commits.Load() - commits; count != 1 {
+		t.Fatalf("the pipelined writes took %d commits", count)
+	}
 	if next := client.must(t, statusOK, putRequest("alone", "")).uint64(); next != alone+101 {
 		t.Fatalf("the put after the pipelined writes takes the version %d, and the test expects %d", next, alone+101)
-	}
-	// Leases in two commits take two readings of the clock.
-	if again := client.must(t, statusOK, leaseRequest("lease1", "me", 1000)).uint64(); again <= expiry {
-		t.Fatalf("a lease in a later commit expires at %d, and the earlier commit's at %d", again, expiry)
 	}
 }
 
@@ -310,7 +284,7 @@ func TestAProjectReachesItsOwnKeysAlone(t *testing.T) {
 		client := newProject(t, address, nil, other)
 		client.must(t, statusOK, putRequest("k", secret))
 		client.must(t, statusOK, putRequest("", secret))
-		client.must(t, statusOK, leaseRequest("lease", "owner", 3_600_000))
+		client.must(t, statusOK, transactionRequest(nil, []effect{{operation: effectPutWithTTL, key: []byte("expiring"), value: []byte(secret), ttlMilliseconds: 3_600_000}}))
 		client.must(t, statusOK, transactionRequest(nil, []effect{{operation: effectAdd, key: []byte("n"), amount: 41}}))
 	}
 	client := newProject(t, address, nil, "aa")
@@ -319,7 +293,7 @@ func TestAProjectReachesItsOwnKeysAlone(t *testing.T) {
 		t.Fatalf("the store holds %d entries of the other projects and of the credentials, and the test expects 21", len(before))
 	}
 	// Each name is a key that another project or a credential holds, or a path toward one.
-	names := []string{"", "k", "lease", "n", "\x00", "\x00k", "b\x00k", "/../a\x00k", "../", "\xff", "caa", "cadmin", "pa\x00k", "pab\x00k", "a\x00k"}
+	names := []string{"", "k", "expiring", "n", "\x00", "\x00k", "b\x00k", "/../a\x00k", "../", "\xff", "caa", "cadmin", "pa\x00k", "pab\x00k", "a\x00k"}
 	for _, name := range names {
 		for _, flags := range []byte{0, flagKeysOnly, flagReverse, flagResume, flagResume | flagReverse} {
 			for _, prefix := range []string{"", name} {
@@ -354,7 +328,7 @@ func TestAProjectReachesItsOwnKeysAlone(t *testing.T) {
 	for _, name := range names {
 		client.must(t, statusOK, putRequest(name, "own"))
 		client.must(t, statusOK, deleteRequest(name))
-		client.must(t, statusOK, leaseRequest(name, "intruder", 1))
+		client.must(t, statusOK, transactionRequest([]condition{{key: []byte(name), absent: true}}, []effect{{operation: effectPutWithTTL, key: []byte(name), ttlMilliseconds: 3_600_000}}))
 		if sum := client.must(t, statusOK, transactionRequest(nil, []effect{{operation: effectDelete, key: []byte(name)}, {operation: effectAdd, key: []byte(name), amount: 1}})); !bytes.HasSuffix(sum.rest, []byte{0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1}) {
 			t.Fatalf("a new counter under %q answers %q", name, sum.rest)
 		}

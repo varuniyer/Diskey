@@ -68,7 +68,7 @@ func (server *server) commitGroups() {
 			}
 		}
 		timer.Stop()
-		// Every lease of the group takes its expiry from this one reading of the clock.
+		// Every time to live of the group starts at this one reading of the clock.
 		now := server.limits.clock()
 		nowMilliseconds, isExpiring := uint64(now.UnixMilli()), !now.Before(expiryResumesAt)
 		expired, returned := 0, 0
@@ -186,16 +186,6 @@ func apply(transaction *store.Transaction, queued *write, now time.Time, returne
 			reply = appendBytes(reply, last[min(len(queued.from.prefix), len(last)):])
 		}
 		return reply
-	case operationLease:
-		expiry, taken, err := transaction.Lease(stored(incomingRequest.key), incomingRequest.value, time.Duration(incomingRequest.milliseconds)*time.Millisecond, now)
-		if err != nil {
-			return refusal(err)
-		}
-		status := byte(statusRefused)
-		if taken {
-			status = statusOK
-		}
-		return binary.BigEndian.AppendUint64([]byte{status}, uint64(expiry.UnixNano()))
 	case operationTransaction:
 		conditions := make([]store.Condition, len(incomingRequest.conditions))
 		ranges := 0
@@ -260,9 +250,6 @@ func refusal(err error) []byte {
 	}
 	if errors.Is(err, store.ErrDictionary) {
 		return append([]byte{statusInvalid}, "The dictionary's number or size breaks the rules of the log format's dictionaries."...)
-	}
-	if errors.Is(err, store.ErrLease) {
-		return append([]byte{statusInvalid}, "The key holds a value that is shorter than a lease."...)
 	}
 	log.Print("A request failed: ", err)
 	return []byte{statusFailed}

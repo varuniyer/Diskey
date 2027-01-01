@@ -5,7 +5,7 @@ import "encoding/binary"
 // protocolVersion is the first byte of a connection's first frame.
 const protocolVersion = 1
 
-// These are a request's operations. The administrative ones are 16 to 19 and 22, and the
+// These are a request's operations. The number 8 is retired. The administrative ones are 16 to 19 and 22, and the
 // backup credential's is 20.
 const (
 	operationGet                      = 1
@@ -15,7 +15,6 @@ const (
 	operationPut                      = 5
 	operationDelete                   = 6
 	operationTransaction              = 7
-	operationLease                    = 8
 	operationRangeScan                = 9
 	operationRangeDelete              = 10
 	operationSequence                 = 11
@@ -86,7 +85,7 @@ func isSnapshot(operation byte) bool {
 
 // isWrite reports whether an operation joins a commit of the committer.
 func isWrite(operation byte) bool {
-	return operation >= operationPut && operation <= operationLease || operation == operationRangeDelete || operation == operationPutReturningPrevious || operation == operationDeleteReturningPrevious
+	return operation >= operationPut && operation <= operationTransaction || operation == operationRangeDelete || operation == operationPutReturningPrevious || operation == operationDeleteReturningPrevious
 }
 
 func appendBytes(to, content []byte) []byte {
@@ -100,9 +99,6 @@ func asByte(set bool) byte {
 	}
 	return 0
 }
-
-// maxLeaseMilliseconds is 365 days, which keeps a lease's expiry inside a time.Duration.
-const maxLeaseMilliseconds = 365 * 24 * 60 * 60 * 1000
 
 // A condition requires its key at a version, with absent set requires the key's absence, or with onValue requires the key
 // to hold value. With onRange it requires that every key from key up to end is as it was at the sequence number since.
@@ -131,24 +127,23 @@ type effect struct {
 // A request holds the fields of one request frame. Each operation uses the fields that the
 // protocol gives it, and key holds a scan's or a count's prefix, a range's start, and a credential's name.
 type request struct {
-	operation    byte
-	key          []byte
-	end          []byte
-	value        []byte
-	flags        byte
-	version      uint64
-	backupID     []byte
-	offset       uint64
-	keys         [][]byte
-	after        []byte
-	limit        uint32
-	grouping     byte
-	parameter    uint32
-	number       uint32
-	dictionary   []byte
-	conditions   []condition
-	effects      []effect
-	milliseconds uint64
+	operation  byte
+	key        []byte
+	end        []byte
+	value      []byte
+	flags      byte
+	version    uint64
+	backupID   []byte
+	offset     uint64
+	keys       [][]byte
+	after      []byte
+	limit      uint32
+	grouping   byte
+	parameter  uint32
+	number     uint32
+	dictionary []byte
+	conditions []condition
+	effects    []effect
 }
 
 // fields reads a frame's body from its start. whole turns false at the first field that the
@@ -259,9 +254,6 @@ func decodeRequest(body []byte) (incomingRequest request, defined bool) {
 			}
 			incomingRequest.effects = append(incomingRequest.effects, change)
 		}
-	case operationLease:
-		incomingRequest.key, incomingRequest.value, incomingRequest.milliseconds = frameFields.bytes(), frameFields.bytes(), frameFields.uint64()
-		defined = incomingRequest.milliseconds <= maxLeaseMilliseconds
 	case operationSetCredential:
 		incomingRequest.key, incomingRequest.value = frameFields.bytes(), frameFields.bytes()
 		defined = true
