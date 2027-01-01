@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/tls"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -498,5 +502,104 @@ func TestClientDeadlinesFollowTimeout(t *testing.T) {
 				t.Fatalf("a write had %v left under the Timeout %v", left, timeout)
 			}
 		}
+	}
+}
+
+// dialScripted dials a server that answers the login with OK and the nth request after it with the frames of
+// replies[n], and then reads on. It sends to the returned channel after it has read each request, the login included.
+func dialScripted(t *testing.T, dial dialer, replies ...[][]byte) (clientUnderTest, <-chan struct{}) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	received := make(chan struct{}, 1+len(replies))
+	go func() {
+		connection, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer connection.Close()
+		reader := bufio.NewReader(connection)
+		for _, frames := range append([][][]byte{{{statusOK}}}, replies...) {
+			if _, _, err := readFrame(reader, maxHelloBytes, nil); err != nil {
+				return
+			}
+			received <- struct{}{}
+			for _, frame := range frames {
+				connection.Write(appendBytes(nil, frame))
+			}
+		}
+		io.Copy(io.Discard, reader)
+	}()
+	return mustDial(t, dial, listener.Addr().String(), "", "one", "password"), received
+}
+
+// numberReply returns an OK reply of one number, and getReply the OK reply to a Get of a key that the project has.
+func numberReply(number uint64) []byte {
+	return binary.BigEndian.AppendUint64([]byte{statusOK}, number)
+}
+
+func getReply(value string) []byte {
+	return appendBytes(append(binary.BigEndian.AppendUint64([]byte{statusOK, 1}, 7), 1), []byte(value))
+}
+
+// TestClientsReadEveryReplyBeforeAFailure fails one request of a call that sends several. The call must return that
+// failure, and the next call must read its own reply.
+func TestClientsReadEveryReplyBeforeAFailure(t *testing.T) {
+	failed := append([]byte{statusInvalid}, "scripted"...)
+	forEachClient(t, func(t *testing.T, dial dialer) {
+		requireGet := func(connected clientUnderTest) {
+			t.Helper()
+			entry, found, err := connected.Get([]byte("key"))
+			if err != nil || !found || string(entry.Value) != "value" {
+				t.Errorf("the get after the failure returned the value %q, found %v, error %v", entry.Value, found, err)
+			}
+		}
+		connected, _ := dialScripted(t, dial, [][]byte{failed}, [][]byte{numberReply(5)}, [][]byte{getReply("value")})
+		_, err := connected.PutMany([]client.Pair{{Key: []byte("a")}, {Key: []byte("b")}})
+		expectStatus(t, err, statusInvalid)
+		requireGet(connected)
+
+		connected, _ = dialScripted(t, dial, [][]byte{failed}, [][]byte{numberReply(5)}, [][]byte{getReply("value")})
+		_, err = connected.readSet(t).Count(nil)
+		expectStatus(t, err, statusInvalid)
+		requireGet(connected)
+	})
+}
+
+// TestClientRefusesCallsAfterATimeout leaves a get without a reply until the next request, so the late reply would be
+// the next get's.
+func TestClientRefusesCallsAfterATimeout(t *testing.T) {
+	dialed, _ := dialScripted(t, dialGoClient, nil, [][]byte{getReply("late"), getReply("value")})
+	connected := dialed.(goClient)
+	connected.Timeout = 20 * time.Millisecond
+	if _, _, err := connected.Get([]byte("a")); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("a get without a reply returned the error %v", err)
+	}
+	connected.Timeout = time.Minute
+	if entry, _, err := connected.Get([]byte("b")); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Errorf("the next get returned the value %q and the error %v", entry.Value, err)
+	}
+}
+
+// TestClientsPythonRefusesCallsAfterAnInterrupt interrupts a get that waits for its reply, as Ctrl-C does, and leaves
+// the reply until the next request.
+func TestClientsPythonRefusesCallsAfterAnInterrupt(t *testing.T) {
+	requirePython(t)
+	connected, received := dialScripted(t, dialPythonClient, nil, [][]byte{getReply("late"), getReply("value")})
+	python := connected.(pythonClient).runner
+	<-received
+	python.send(runnerRequest{Op: "get", Key: []byte("a")})
+	<-received
+	if err := python.process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	if reply := python.receive(); reply.Error != "interrupt" {
+		t.Fatalf("the interrupted get returned %+v", reply)
+	}
+	if reply, _ := python.call(runnerRequest{Op: "get", Key: []byte("b")}); reply.Error != "connection" {
+		t.Errorf("the next get returned %+v", reply)
 	}
 }

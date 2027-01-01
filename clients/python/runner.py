@@ -118,8 +118,10 @@ def _groups(groups: list[tuple[bytes, int]]) -> _Reply:
     return _Reply(groups=[_Group(key=key, count=count) for key, count in groups])
 
 
-def _failure(raised: Exception) -> _Reply:
+def _failure(raised: Exception | KeyboardInterrupt) -> _Reply:
     match raised:
+        case KeyboardInterrupt():
+            return _Reply(error="interrupt", message="The call was interrupted.")
         case diskey.ServerError():
             return _Reply(error="server", message=str(raised), status=raised.status)
         case diskey.ReadSetChanged():
@@ -286,7 +288,7 @@ class _Runner:
     def serve(self, request: _Request) -> None:
         try:
             reply = self.answer(request)
-        except Exception as raised:
+        except (Exception, KeyboardInterrupt) as raised:
             reply = _failure(raised)
         _send(reply)
 

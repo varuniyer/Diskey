@@ -69,12 +69,17 @@ type clientUnderTest interface {
 // A dialer connects one client, over TLS when certificateAuthorityFile is set.
 type dialer func(t *testing.T, address, certificateAuthorityFile, name, password string) (clientUnderTest, error)
 
+func requirePython(t *testing.T) {
+	t.Helper()
+	if os.Getenv("DISKEY_PYTHON") == "" {
+		t.Skip("set DISKEY_PYTHON to an interpreter with pydantic to run the Python client")
+	}
+}
+
 func forEachClient(t *testing.T, scenario func(t *testing.T, dial dialer)) {
 	t.Run("go", func(t *testing.T) { scenario(t, dialGoClient) })
 	t.Run("python", func(t *testing.T) {
-		if os.Getenv("DISKEY_PYTHON") == "" {
-			t.Skip("set DISKEY_PYTHON to an interpreter with pydantic to run the Python client")
-		}
+		requirePython(t)
 		scenario(t, dialPythonClient)
 	})
 }

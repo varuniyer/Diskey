@@ -296,6 +296,7 @@ type Client struct {
 	reader          *bufio.Reader
 	frames, getBody []byte
 	deadline        time.Time
+	failed          error
 }
 
 // TLSConfiguration trusts the certificates of one PEM file alone.
@@ -361,7 +362,17 @@ func (c *Client) setDeadline() error {
 	return c.connection.SetDeadline(c.deadline)
 }
 
+// fail ends the connection's use. The reply to a request that failed can still arrive, and a later call would read it
+// as its own.
+func (c *Client) fail(err error) error {
+	c.failed = fmt.Errorf("The connection failed in an earlier call: %w", err)
+	return err
+}
+
 func (c *Client) send(bodies ...[]byte) error {
+	if c.failed != nil {
+		return c.failed
+	}
 	frames := c.frames[:0]
 	for _, body := range bodies {
 		frames = appendBytes(frames, body)
@@ -370,25 +381,30 @@ func (c *Client) send(bodies ...[]byte) error {
 		c.frames = frames
 	}
 	if err := c.setDeadline(); err != nil {
-		return err
+		return c.fail(err)
 	}
-	_, err := c.connection.Write(frames)
-	return err
+	if _, err := c.connection.Write(frames); err != nil {
+		return c.fail(err)
+	}
+	return nil
 }
 
 // receive reads one reply into a buffer of its own, so the slices of its fields stay valid.
 func (c *Client) receive() (fields, error) {
+	if c.failed != nil {
+		return fields{}, c.failed
+	}
 	if err := c.setDeadline(); err != nil {
-		return fields{}, err
+		return fields{}, c.fail(err)
 	}
 	header, err := c.reader.Peek(4)
 	if err != nil {
-		return fields{}, fmt.Errorf("The server ended the connection: %w", err)
+		return fields{}, c.fail(fmt.Errorf("The server ended the connection: %w", err))
 	}
 	reply := make([]byte, binary.BigEndian.Uint32(header))
 	c.reader.Discard(4)
 	if _, err := io.ReadFull(c.reader, reply); err != nil {
-		return fields{}, fmt.Errorf("The server ended the connection inside a reply: %w", err)
+		return fields{}, c.fail(fmt.Errorf("The server ended the connection inside a reply: %w", err))
 	}
 	if len(reply) == 0 {
 		return fields{}, errShortReply

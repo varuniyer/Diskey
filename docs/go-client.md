@@ -6,7 +6,7 @@ The methods map to the operations of [Protocol](protocol.md): `Get`, `Version`, 
 
 ## Errors
 
-A reply whose status is another one than OK or Refused is a `*ServerError` with the status.
+A reply whose status is another one than OK or Refused is a `*ServerError` with the status. After a failed write or read, such as one that passed `Timeout`, every later call returns that failure, because the late reply would answer the wrong request. The caller then closes the `Client` and dials again.
 
 ## Read Set
 

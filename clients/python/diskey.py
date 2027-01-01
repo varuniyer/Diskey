@@ -181,6 +181,7 @@ class Client:
 
     _socket: socket.socket
     _reader: io.BufferedReader
+    _has_unread_replies: bool
 
     def __init__(
         self,
@@ -191,6 +192,7 @@ class Client:
         certificate_authority_file: str | os.PathLike[str] | None = None,
         timeout: float | None = 60,
     ) -> None:
+        self._has_unread_replies = False
         self._socket = socket.create_connection((host, port), timeout=timeout)
         try:
             if certificate_authority_file is not None:
@@ -213,21 +215,34 @@ class Client:
     def __exit__(self, *raised: object) -> None:
         self.close()
 
-    def _receive(self) -> _Fields:
-        header = self._reader.read(4)
-        if len(header) != 4:
-            raise ConnectionError("The server ended the connection.")
-        length = int.from_bytes(header, "big")
-        reply = self._reader.read(length)
-        if length < 1 or len(reply) != length:
-            raise ConnectionError("The server ended the connection inside a reply.")
-        if reply[0] > _REFUSED:
-            raise ServerError(reply[0], reply[1:].decode(errors="replace"))
-        return _Fields(reply)
+    def _exchange(self, bodies: Collection[bytes]) -> list[_Fields]:
+        """Sends the requests together, reads every reply, and then returns the replies or raises the first ServerError
+        among them. After a call that ended before it read its replies, it raises ConnectionError, because it would
+        read that call's replies as its own."""
+        if self._has_unread_replies:
+            raise ConnectionError(
+                "An earlier call ended before it read its replies. Close this client and make another."
+            )
+        self._has_unread_replies = True
+        self._socket.sendall(b"".join(map(_bytes, bodies)))
+        replies: list[bytes] = []
+        for _ in bodies:
+            header = self._reader.read(4)
+            if len(header) != 4:
+                raise ConnectionError("The server ended the connection.")
+            length = int.from_bytes(header, "big")
+            reply = self._reader.read(length)
+            if length < 1 or len(reply) != length:
+                raise ConnectionError("The server ended the connection inside a reply.")
+            replies.append(reply)
+        self._has_unread_replies = False
+        for reply in replies:
+            if reply[0] > _REFUSED:
+                raise ServerError(reply[0], reply[1:].decode(errors="replace"))
+        return [_Fields(reply) for reply in replies]
 
     def _call(self, body: bytes) -> _Fields:
-        self._socket.sendall(struct.pack(">I", len(body)) + body)
-        return self._receive()
+        return self._exchange([body])[0]
 
     def get(self, key: bytes) -> Entry | None:
         """Returns the key's Entry, or None for a key that the project lacks."""
@@ -353,8 +368,8 @@ class Client:
 
     def _sequence_and_call(self, body: bytes) -> tuple[int, _Fields]:
         """Sends the Sequence request and the body's request together and returns the sequence number and the reply."""
-        self._socket.sendall(struct.pack(">I", 1) + bytes([_SEQUENCE]) + struct.pack(">I", len(body)) + body)
-        return self._receive().uint64(), self._receive()
+        sequence_reply, fields = self._exchange([bytes([_SEQUENCE]), body])
+        return sequence_reply.uint64(), fields
 
     def read_set_transaction(self) -> "ReadSetTransaction":
         """Returns a ReadSetTransaction, a context manager over this connection."""
@@ -394,13 +409,10 @@ class Client:
 
     def put_many(self, pairs: Collection[tuple[bytes, bytes]]) -> list[int]:
         """Sends every put before it reads a reply, and returns the versions in the pairs' order."""
-        self._socket.sendall(
-            b"".join(
-                struct.pack(">I", 9 + len(key) + len(value)) + bytes([_PUT]) + _bytes(key) + _bytes(value)
-                for key, value in pairs
-            )
-        )
-        return [self._receive().uint64() for _ in pairs]
+        return [
+            fields.uint64()
+            for fields in self._exchange([bytes([_PUT]) + _bytes(key) + _bytes(value) for key, value in pairs])
+        ]
 
     def _previous(self, key: bytes, body: bytes) -> Previous:
         fields = self._call(body)

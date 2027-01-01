@@ -118,6 +118,7 @@ func (reply runnerReply) failure() error {
 // A runner is one Python process, which holds one connection.
 type runner struct {
 	t        *testing.T
+	process  *os.Process
 	requests *json.Encoder
 	replies  *json.Decoder
 }
@@ -249,7 +250,7 @@ func dialPythonClient(t *testing.T, address, certificateAuthorityFile, name, pas
 	}
 	replies := json.NewDecoder(output)
 	replies.DisallowUnknownFields()
-	started := &runner{t, json.NewEncoder(input), replies}
+	started := &runner{t, process.Process, json.NewEncoder(input), replies}
 	if _, err := started.call(runnerRequest{Op: "connect", Host: host, Port: number, Name: name, Password: password,
 		CertificateAuthorityFile: certificateAuthorityFile}); err != nil {
 		return nil, err
