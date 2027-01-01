@@ -113,7 +113,7 @@ The languages are the primary languages that GitHub reports for each repository.
 | Delete of a range | ✅ | [Protocol](protocol.md), Range Delete, Operation 10, the start and end keys, and one request deletes at most the cap of [Limits](limits.md) |
 | Write returns the previous value | ✅ | [Protocol](protocol.md), Put Returning Previous, Operation 12, and Delete Returning Previous, Operation 13, the previous value in the OK reply |
 | Lists and sets | ❌ | [Protocol](protocol.md#keys-and-versions), a value is arbitrary bytes |
-| Put with a time to live | ❌ | [Protocol](protocol.md), Lease, Operation 8, whose key stays in the store after the lease expires |
+| Put with a time to live | ✅ | [Protocol](protocol.md), Transaction, Operation 7, effect type 3 |
 | Expiry instant in the reply | ✅ | [Protocol](protocol.md), Lease, Operation 8, the OK reply |
 | A copy that follows writes | ❌ | [Protocol](protocol.md), in which a server sends its store to a network backup alone, when the backup asks |
 | Backup over the network | ✅ | [Backup](backup.md#network-backup), `diskey backup -from` |

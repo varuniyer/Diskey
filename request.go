@@ -50,6 +50,9 @@ const (
 	flagResume   = 4
 )
 
+// A Get with flagRemainingTTL asks for the key's remaining time to live.
+const flagRemainingTTL = 2
+
 const (
 	groupingNone        = 0
 	groupingByDelimiter = 1
@@ -65,9 +68,10 @@ const (
 )
 
 const (
-	effectPut    = 0
-	effectDelete = 1
-	effectAdd    = 2
+	effectPut        = 0
+	effectDelete     = 1
+	effectAdd        = 2
+	effectPutWithTTL = 3
 )
 
 // isRead reports whether an operation changes nothing in the store, as a read or a held snapshot does.
@@ -113,12 +117,15 @@ type condition struct {
 	value   []byte
 }
 
+const maxTTLMilliseconds = 36_500 * 24 * 60 * 60 * 1000
+
 // An effect is one of a transaction's changes, as its operation says.
 type effect struct {
-	operation byte
-	key       []byte
-	value     []byte
-	amount    int64
+	operation       byte
+	key             []byte
+	value           []byte
+	amount          int64
+	ttlMilliseconds uint64
 }
 
 // A request holds the fields of one request frame. Each operation uses the fields that the
@@ -194,7 +201,7 @@ func decodeRequest(body []byte) (incomingRequest request, defined bool) {
 	switch incomingRequest.operation {
 	case operationGet:
 		incomingRequest.key, incomingRequest.flags, incomingRequest.version = frameFields.bytes(), frameFields.byte(), frameFields.uint64()
-		defined = incomingRequest.flags <= flagKeysOnly
+		defined = incomingRequest.flags <= flagKeysOnly|flagRemainingTTL
 	case operationMultiGet:
 		for count := frameFields.uint32(); count > 0 && frameFields.whole; count-- {
 			incomingRequest.keys = append(incomingRequest.keys, frameFields.bytes())
@@ -244,6 +251,9 @@ func decodeRequest(body []byte) (incomingRequest request, defined bool) {
 			case effectDelete:
 			case effectAdd:
 				change.amount = int64(frameFields.uint64())
+			case effectPutWithTTL:
+				change.value, change.ttlMilliseconds = frameFields.bytes(), frameFields.uint64()
+				defined = defined && change.ttlMilliseconds >= 1 && change.ttlMilliseconds <= maxTTLMilliseconds
 			default:
 				defined = false
 			}

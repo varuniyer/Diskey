@@ -49,10 +49,10 @@ A request's body starts with the operation's byte. The sections below list the f
 | Field | Content |
 | --- | --- |
 | bytes | the key |
-| 1 byte | flags: 1 asks for the version without the value |
+| 1 byte | flags: 1 asks for the version without the value, 2 asks for the remaining time to live |
 | 8 bytes | a version of the key whose value the client holds, or 0, which is below every key's version |
 
-The OK reply holds 1 byte that is 1 when the project has the key and 0 otherwise. For a key that it has, the key's version follows in 8 bytes, then 1 byte that is 1 when a value follows, then the value as bytes. The value follows unless the flag is set or the key is at the request's version.
+The OK reply holds 1 byte that is 1 when the project has the key and 0 otherwise. For a key that it has, the key's version follows in 8 bytes, then 1 byte that is 1 when a value follows, then the value as bytes. The value follows unless flag 1 is set or the key is at the request's version. With flag 2 the reply for a key that the project has ends with 8 bytes: 0 for a key without a time to live, and otherwise the remaining milliseconds plus 1.
 
 ## Multi-Get, Operation 2
 
@@ -133,8 +133,11 @@ A condition's type is 0 for a version, 1 for absence, 2 for a range, and 3 for a
 | 0 | puts the key | the value as bytes |
 | 1 | deletes the key | the effect ends at the key |
 | 2 | adds to the counter under the key | the amount in 8 bytes, signed |
+| 3 | puts the key with a time to live (TTL) | the value as bytes, and then the TTL in 8 bytes, from 1 to 3,153,600,000,000 milliseconds, which is 36,500 days |
 
 A counter is a value that holds a signed 64-bit integer in decimal digits, and a key that the project lacks counts as 0. The server checks the conditions and applies the effects in order as one write, so every effect or none reaches the store, and each key that the transaction puts takes the write's sequence number as its version.
+
+The server deletes a key at the end of its TTL (see [Expiry](server.md#expiry)). The TTL starts at the server's reading of its clock for the commit. An addition keeps the key's TTL, and every other put replaces or removes it. The delete takes a sequence number, so a condition for a range that held the key fails when its sequence number is lower than the delete's.
 
 The OK reply holds the write's sequence number in 8 bytes, then the number of additions in 4 bytes, then the sum of each addition in the effects' order, each in 8 bytes, signed. A transaction without effects changes nothing, and the number in its reply is free for the next write. The reply is Refused when a condition fails, a range condition included. It is Invalid when an addition's key holds another value than a counter or the sum leaves the 64-bit range, when a range condition names a sequence number after the store's last commit, and when the transaction exceeds a cap on its conditions (see [Limits](limits.md)).
 

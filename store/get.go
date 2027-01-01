@@ -23,6 +23,12 @@ func (reader Reader) MultiGet(keys [][]byte) (entries []Entry, missing [][]byte,
 	return entries, missing, nil
 }
 
+// Expiry returns a key's expiry, in milliseconds since the Unix epoch, and false for a key without one.
+func (reader Reader) Expiry(key []byte) (expiry uint64, hasExpiry bool) {
+	held, found := reader.find(string(key))
+	return held.expiry, found && held.hasExpiry
+}
+
 // AppendValue appends the value of a key to destination and returns the key's version. The bytes that it
 // appends are the bytes that Get returns. A failed read or a damaged value returns the error and destination
 // as it was.

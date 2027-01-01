@@ -93,3 +93,55 @@ func TestAFailedCommitLeavesItsExpiredKeys(t *testing.T) {
 		t.Errorf("the store holds %d keys after the pause and should hold %d", count, before+2)
 	}
 }
+
+// TestATTLFollowsTheServersClock advances the clock of a server around the end of two TTLs. A get reads the remaining
+// milliseconds plus 1, so an expired key that no commit has deleted yet reads as 1.
+func TestATTLFollowsTheServersClock(t *testing.T) {
+	var ahead atomic.Int64
+	_, address := startServer(t, nil, func(serverLimits *limits) {
+		// The clock starts half a millisecond after a whole one, which the server rounds up.
+		serverLimits.clock = func() time.Time {
+			return time.UnixMilli(1_800_000_000_000).Add(500*time.Microsecond + time.Duration(ahead.Load()))
+		}
+	})
+	client := newProject(t, address, nil, "one")
+	putWithTTL := func(key, value string, milliseconds uint64) {
+		t.Helper()
+		client.must(t, statusOK, transactionRequest(nil, []effect{{operation: effectPutWithTTL, key: []byte(key), value: []byte(value), ttlMilliseconds: milliseconds}}))
+	}
+	requireRemaining := func(key, value string, remaining uint64) {
+		t.Helper()
+		version := uint64(0)
+		for _, flags := range []byte{flagRemainingTTL, flagKeysOnly | flagRemainingTTL, flagRemainingTTL} {
+			// The third get names the key's version, so its reply holds no value.
+			hasValue := flags == flagRemainingTTL && version == 0
+			frameFields := client.must(t, statusOK, encodeRequest(request{operation: operationGet, key: []byte(key), flags: flags, version: version}))
+			if frameFields.byte() != 1 {
+				t.Fatalf("%s is absent", key)
+			}
+			version = frameFields.uint64()
+			if (frameFields.byte() == 1) != hasValue || hasValue && string(frameFields.bytes()) != value {
+				t.Fatalf("the get of %s with the flags %d holds another value than %q", key, flags, value)
+			}
+			if reported := frameFields.uint64(); reported != remaining || !frameFields.whole || len(frameFields.rest) != 0 {
+				t.Fatalf("the get of %s with the flags %d reads the remaining time to live %d in place of %d", key, flags, reported, remaining)
+			}
+		}
+	}
+	putWithTTL("counter", "5", 60_000)
+	putWithTTL("replaced", "v", 60_000)
+	client.must(t, statusOK, transactionRequest(nil, []effect{{operation: effectAdd, key: []byte("counter"), amount: 2}}))
+	client.must(t, statusOK, putRequest("replaced", "stays"))
+	requireRemaining("counter", "7", 60_001)
+	requireRemaining("replaced", "stays", 0)
+	ahead.Store(int64(60*time.Second + 400*time.Microsecond))
+	client.must(t, statusOK, putRequest("other", ""))
+	requireRemaining("counter", "7", 1)
+	ahead.Add(int64(100 * time.Microsecond))
+	requireRemaining("counter", "7", 1)
+	client.must(t, statusOK, transactionRequest([]condition{{key: []byte("counter"), absent: true}}, nil))
+	if _, _, found := client.get(t, "counter"); found {
+		t.Error("the counter outlived its TTL")
+	}
+	requireRemaining("replaced", "stays", 0)
+}

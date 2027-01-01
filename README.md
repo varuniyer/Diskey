@@ -100,7 +100,7 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 
 | Row | Diskey | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
 | --- | --- | --- | --- | --- | --- | --- |
-| Put with a time to live | ❌ | ✅ | ❌ | ✅ | ✅ | ✅ |
+| Put with a time to live | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Expiry instant in the reply | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 
 ### Servers

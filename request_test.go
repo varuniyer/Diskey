@@ -74,6 +74,9 @@ var definedRequests = [][]byte{
 	transactionRequest(nil, nil),
 	transactionRequest([]condition{{key: []byte("a"), absent: true}, {key: []byte("b"), version: 3}, {key: []byte("c"), onRange: true, since: 9, end: []byte("d")}, {onRange: true}},
 		[]effect{{operation: effectPut, key: []byte("a"), value: []byte("1")}, {operation: effectDelete, key: []byte("b")}, {operation: effectAdd, key: []byte("c"), amount: -5}}),
+	transactionRequest(nil, []effect{{operation: effectPutWithTTL, key: []byte("a"), value: []byte("1"), ttlMilliseconds: 1}, {operation: effectPutWithTTL, ttlMilliseconds: maxTTLMilliseconds}}),
+	{operationGet, 0, 0, 0, 1, 'k', flagRemainingTTL, 0, 0, 0, 0, 0, 0, 0, 0},
+	{operationGet, 0, 0, 0, 1, 'k', flagKeysOnly | flagRemainingTTL, 0, 0, 0, 0, 0, 0, 0, 0},
 	leaseRequest("k", "owner", maxLeaseMilliseconds),
 	setCredentialRequest("name", "password"),
 	setCompressionDictionaryRequest(1, []byte("dictionary")),
@@ -100,7 +103,7 @@ var malformedRequests = map[string][]byte{
 	"a new backup from an offset":                              {operationBackup, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1},
 	"a get with a byte after its version":                      append(getRequest("k"), 0),
 	"a get without its version":                                getRequest("k")[:6],
-	"a get with the flag 2":                                    {operationGet, 0, 0, 0, 1, 'k', 2, 0, 0, 0, 0, 0, 0, 0, 0},
+	"a get with the flag 4":                                    {operationGet, 0, 0, 0, 1, 'k', 4, 0, 0, 0, 0, 0, 0, 0, 0},
 	"a key longer than the body":                               {operationDelete, 0, 0, 0, 9, 'k'},
 	"a key of 4 GiB":                                           {operationDelete, 0xff, 0xff, 0xff, 0xff, 'k'},
 	"a multi-get with fewer keys than its count":               {operationMultiGet, 0, 0, 0, 2, 0, 0, 0, 1, 'a'},
@@ -130,7 +133,10 @@ var malformedRequests = map[string][]byte{
 	"a range condition with a byte after its end":              append(transactionRequest([]condition{{key: []byte("k"), onRange: true, since: 5}}, nil), 0),
 	"a version condition with an end":                          {operationTransaction, 0, 0, 0, 1, 0, 0, 0, 1, 'k', 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 1, 'e', 0, 0, 0, 0},
 	"a transaction with absence and a version":                 transactionRequest([]condition{{key: []byte("k"), absent: true, version: 1}}, nil),
-	"a transaction with the effect 3":                          {operationTransaction, 0, 0, 0, 0, 0, 0, 0, 1, 3, 0, 0, 0, 1, 'k'},
+	"a transaction with the effect 4":                          {operationTransaction, 0, 0, 0, 0, 0, 0, 0, 1, 4, 0, 0, 0, 1, 'k'},
+	"a put with a TTL and without its milliseconds":            transactionRequest(nil, []effect{{operation: effectPutWithTTL, key: []byte("k"), ttlMilliseconds: 1}})[:21],
+	"a put with a TTL of 0":                                    transactionRequest(nil, []effect{{operation: effectPutWithTTL, key: []byte("k")}}),
+	"a put with a TTL of more than 36,500 days":                transactionRequest(nil, []effect{{operation: effectPutWithTTL, key: []byte("k"), ttlMilliseconds: maxTTLMilliseconds + 1}}),
 	"a transaction without its effect count":                   {operationTransaction, 0, 0, 0, 0},
 	"a lease of more than 365 days":                            leaseRequest("k", "o", maxLeaseMilliseconds+1),
 	"a credential list with a field":                           {operationListCredentials, 0},
@@ -252,6 +258,8 @@ func transactionRequest(conditions []condition, effects []effect) []byte {
 			body = appendBytes(body, change.value)
 		case effectAdd:
 			body = binary.BigEndian.AppendUint64(body, uint64(change.amount))
+		case effectPutWithTTL:
+			body = binary.BigEndian.AppendUint64(appendBytes(body, change.value), change.ttlMilliseconds)
 		}
 	}
 	return body

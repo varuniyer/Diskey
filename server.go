@@ -493,32 +493,39 @@ func (server *server) read(incomingRequest *request, from *credential, view func
 	err := view(func(reader store.Reader) error {
 		switch incomingRequest.operation {
 		case operationGet:
+			// The reply is the status, the found flag, the version, the value flag, and the value, whose length and version
+			// come after the read. With flagRemainingTTL the remaining time to live follows, 1 higher so that 0 means none.
+			start := len(reply)
 			if incomingRequest.flags&flagKeysOnly != 0 {
 				// A keys-only scan from the key answers from the index, and the key sorts first under itself.
 				entries, _, _ := reader.Scan(store.Range{Prefix: from.stored(incomingRequest.key)}, true, 1)
 				if len(entries) == 0 || len(entries[0].Key) != len(from.prefix)+len(incomingRequest.key) {
 					reply = append(reply, 0)
-				} else {
-					reply = append(binary.BigEndian.AppendUint64(append(reply, 1), entries[0].Version), 0)
+					return nil
 				}
-				return nil
+				reply = append(binary.BigEndian.AppendUint64(append(reply, 1), entries[0].Version), 0)
+			} else {
+				reply = append(reply, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0)
+				extended, version, found, err := reader.AppendValueIfVersionDiffers(reply, from.stored(incomingRequest.key), incomingRequest.version)
+				if !found || err != nil {
+					reply = append(reply[:start], 0)
+					return err
+				}
+				if version == incomingRequest.version {
+					reply = append(reply[:start+9], 0)
+				} else {
+					reply = extended
+					binary.BigEndian.PutUint32(reply[start+10:], uint32(len(reply)-start-14))
+				}
+				binary.BigEndian.PutUint64(reply[start+1:], version)
 			}
-			// The reply is the status, the found flag, the version, the value flag, and the value, whose
-			// length and version come after the read.
-			start := len(reply)
-			reply = append(reply, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0)
-			extended, version, found, err := reader.AppendValueIfVersionDiffers(reply, from.stored(incomingRequest.key), incomingRequest.version)
-			switch {
-			case !found || err != nil:
-				reply = append(reply[:start], 0)
-				return err
-			case version == incomingRequest.version:
-				reply = append(reply[:start+9], 0)
-				binary.BigEndian.PutUint64(reply[start+1:], version)
-			default:
-				reply = extended
-				binary.BigEndian.PutUint64(reply[start+1:], version)
-				binary.BigEndian.PutUint32(reply[start+10:], uint32(len(reply)-start-14))
+			if incomingRequest.flags&flagRemainingTTL != 0 {
+				remaining := uint64(0)
+				if expiry, hasExpiry := reader.Expiry(from.stored(incomingRequest.key)); hasExpiry {
+					now := roundedUpMilliseconds(server.limits.clock())
+					remaining = max(expiry, now) - now + 1
+				}
+				reply = binary.BigEndian.AppendUint64(reply, remaining)
 			}
 		case operationMultiGet:
 			// The reply is the status, the flag that more keys remain, the count, and the answers.

@@ -14,8 +14,9 @@ import (
 	"github.com/anishathalye/porcupine"
 )
 
-// A keyValueInput is one request of the history: a get, a put, a delete, a put or a delete that returns the previous value, or
-// a put under the condition that the key is at a version, or with onValue that it holds the value expectedValue.
+// A keyValueInput is one request of the history: a get, a put, a delete, a put or a delete that returns the previous value,
+// or a put, with a TTL when hasTTL is set, under one condition. The condition is the version expected, with onValue the
+// value expectedValue, and with onAbsence the key's absence.
 type keyValueInput struct {
 	operation     byte
 	key           string
@@ -23,6 +24,8 @@ type keyValueInput struct {
 	expected      uint64
 	onValue       bool
 	expectedValue string
+	onAbsence     bool
+	hasTTL        bool
 }
 
 // A keyValueOutput is what the server answered. applied is false for a refused condition, and previous is the entry
@@ -35,11 +38,12 @@ type keyValueOutput struct {
 }
 
 // A keyValueState is the model's state of one key. latest is the version of the key's last change,
-// which every later change exceeds.
+// which every later change exceeds. hasTTL marks a value whose key may be absent from any point on.
 type keyValueState struct {
 	found  bool
 	value  string
 	latest uint64
+	hasTTL bool
 }
 
 var keyValueModel = porcupine.Model{
@@ -58,26 +62,46 @@ var keyValueModel = porcupine.Model{
 	Init: func() any { return keyValueState{} },
 	Step: func(state, rawCall, rawAnswer any) (bool, any) {
 		held, call, answer := state.(keyValueState), rawCall.(keyValueInput), rawAnswer.(keyValueOutput)
+		// An answer that only an absent key gives shows that the key expired before it.
+		expired := keyValueState{latest: held.latest}
 		switch call.operation {
 		case operationGet:
+			if held.hasTTL && !answer.found {
+				return true, expired
+			}
 			return answer.found == held.found && (!answer.found || answer.value == held.value && answer.version == held.latest), held
 		case operationPut:
-			return answer.version > held.latest, keyValueState{true, call.value, answer.version}
+			return answer.version > held.latest, keyValueState{found: true, value: call.value, latest: answer.version}
 		case operationDelete:
-			return answer.version > held.latest, keyValueState{false, "", answer.version}
+			return answer.version > held.latest, keyValueState{latest: answer.version}
 		case operationPutReturningPrevious, operationDeleteReturningPrevious:
+			if held.hasTTL && !answer.previous.found {
+				held = expired
+			}
 			if answer.previous.found != held.found || answer.previous.found && (answer.previous.value != held.value || answer.previous.latest != held.latest) {
 				return false, held
 			}
 			if call.operation == operationDeleteReturningPrevious {
-				return answer.version > held.latest, keyValueState{false, "", answer.version}
+				return answer.version > held.latest, keyValueState{latest: answer.version}
 			}
-			return answer.version > held.latest, keyValueState{true, call.value, answer.version}
+			return answer.version > held.latest, keyValueState{found: true, value: call.value, latest: answer.version}
 		}
-		if !held.found || call.onValue && held.value != call.expectedValue || !call.onValue && held.latest != call.expected {
-			return !answer.applied, held
+		holds := func(state keyValueState) bool {
+			switch {
+			case call.onAbsence:
+				return !state.found
+			case call.onValue:
+				return state.found && state.value == call.expectedValue
+			}
+			return state.found && state.latest == call.expected
 		}
-		return answer.applied && answer.version > held.latest, keyValueState{true, call.value, answer.version}
+		if held.hasTTL && holds(held) != answer.applied {
+			held = expired
+		}
+		if !answer.applied {
+			return !holds(held), held
+		}
+		return holds(held) && answer.version > held.latest, keyValueState{found: true, value: call.value, latest: answer.version, hasTTL: call.hasTTL}
 	},
 }
 
@@ -86,7 +110,7 @@ func TestConcurrentClientsSeeALinearizableHistory(t *testing.T) {
 	serverTLS, clientTLS := newCertificate(t, t.TempDir())
 	for name, tlsConfigurations := range map[string][2]*tls.Config{"TCP": {nil, nil}, "TLS": {serverTLS, clientTLS}} {
 		t.Run(name, func(t *testing.T) {
-			_, address := startServer(t, tlsConfigurations[0], keepLimits)
+			runningServer, address := startServer(t, tlsConfigurations[0], keepLimits)
 			newProject(t, address, tlsConfigurations[1], "one")
 			var history []porcupine.Operation
 			var recording sync.Mutex
@@ -116,12 +140,19 @@ func TestConcurrentClientsSeeALinearizableHistory(t *testing.T) {
 						case operationTransaction:
 							call.value, call.expected = fmt.Sprint(clientNumber, "-", i), seen[call.key]
 							required := condition{key: []byte(call.key), version: call.expected}
-							if call.onValue = random.IntN(2) == 0; call.onValue {
-								call.expectedValue = seenValue[call.key]
+							switch random.IntN(3) {
+							case 0:
+								call.onAbsence = true
+								required = condition{key: []byte(call.key), absent: true}
+							case 1:
+								call.onValue, call.expectedValue = true, seenValue[call.key]
 								required = condition{key: []byte(call.key), onValue: true, value: []byte(call.expectedValue)}
 							}
-							body = transactionRequest([]condition{required},
-								[]effect{{operation: effectPut, key: []byte(call.key), value: []byte(call.value)}})
+							change := effect{operation: effectPut, key: []byte(call.key), value: []byte(call.value)}
+							if call.hasTTL = random.IntN(2) == 0; call.hasTTL {
+								change.operation, change.ttlMilliseconds = effectPutWithTTL, 1+random.Uint64N(20)
+							}
+							body = transactionRequest([]condition{required}, []effect{change})
 						}
 						sent := time.Since(start).Nanoseconds()
 						reply, err := client.call(body)
@@ -197,6 +228,11 @@ func TestConcurrentClientsSeeALinearizableHistory(t *testing.T) {
 			}
 			if !porcupine.CheckOperations(keyValueModel, history) {
 				t.Fatal("the model refuses the history of the clients")
+			}
+			if expired := runningServer.metrics.expiredKeys.Load(); expired == 0 {
+				t.Fatal("no key expired")
+			} else {
+				t.Logf("%d keys expired.", expired)
 			}
 			// A history with one answer changed must fail, which shows that the model can refuse.
 			for i, entry := range history {
@@ -310,12 +346,12 @@ var rangeModel = porcupine.Model{
 		case operationPut:
 			number := keyNumber(call.key)
 			ok := answer.sequence > held[number].latest
-			held[number] = keyValueState{true, call.value, answer.sequence}
+			held[number] = keyValueState{found: true, value: call.value, latest: answer.sequence}
 			return ok, held
 		case operationDelete:
 			number := keyNumber(call.key)
 			ok := answer.sequence > held[number].latest
-			held[number] = keyValueState{false, "", answer.sequence}
+			held[number] = keyValueState{latest: answer.sequence}
 			return ok, held
 		case operationSequence:
 			return answer.sequence >= newest, held
@@ -332,7 +368,7 @@ var rangeModel = porcupine.Model{
 			}
 			number := keyNumber(call.value[:2])
 			ok := answer.sequence > held[number].latest
-			held[number] = keyValueState{true, call.value[2:], answer.sequence}
+			held[number] = keyValueState{found: true, value: call.value[2:], latest: answer.sequence}
 			return ok, held
 		case operationRangeScan:
 			numbers := held.inRange(call, call.cursor)
@@ -351,7 +387,7 @@ var rangeModel = porcupine.Model{
 			return false, held
 		}
 		for _, number := range deleted {
-			held[number] = keyValueState{false, "", answer.sequence}
+			held[number] = keyValueState{latest: answer.sequence}
 		}
 		return len(deleted) == 0 || answer.sequence > newest, held
 	},

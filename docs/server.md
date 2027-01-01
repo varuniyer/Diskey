@@ -37,7 +37,7 @@ The server writes its log to standard error. Its first line names the address th
 
 ## Expiry
 
-Each commit first deletes the keys whose expiry has passed, and then applies the clients' writes. Without a write, a timer starts such a commit at the next expiry, at least 100 milliseconds after the commit before it. One commit deletes at most 4,096 expired keys. While more remain, the next commit follows at once and takes the writes that arrived meanwhile.
+Each commit first deletes the keys whose expiry has passed, and then applies the clients' writes. Without a write, a timer starts such a commit at the next expiry, at least 100 milliseconds after the commit before it. One commit deletes at most 4,096 expired keys. While more remain, the next commit follows at once and takes the writes that arrived meanwhile. A read returns an expired key until the commit that deletes it, so a key can outlive its time to live by the 100 milliseconds and the time of a commit, and by more behind such a backlog.
 
 The server reads the system's clock at its start and then follows the monotonic clock. Expiries therefore keep their timing through a step of the system's clock until the next start. A wrong clock at the start shifts the expiries of the keys that the store already holds. Set the system's clock before the server starts.
 

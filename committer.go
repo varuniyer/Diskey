@@ -36,6 +36,12 @@ type submission struct {
 // expiryRetry is how long the server leaves expired keys in place after a failure.
 const expiryRetry = time.Minute
 
+// roundedUpMilliseconds returns an instant in milliseconds since the Unix epoch. A time to live that is added to the
+// rounded instant ends no earlier than asked.
+func roundedUpMilliseconds(now time.Time) uint64 {
+	return uint64(now.Add(time.Millisecond - 1).UnixMilli())
+}
+
 // commitGroups runs without end. It collects submissions for store.GroupCommitWait from the first one, or
 // until they hold groupBytes, and commits them together, so their writes share the commit's syncs. Each commit
 // deletes expired keys before its writes, and an expiry starts a commit when no write does.
@@ -211,6 +217,8 @@ func apply(transaction *store.Transaction, queued *write, now time.Time, returne
 				switch change.operation {
 				case effectPut:
 					transaction.Put(stored(change.key), change.value)
+				case effectPutWithTTL:
+					transaction.PutWithExpiry(stored(change.key), change.value, roundedUpMilliseconds(now)+change.ttlMilliseconds)
 				case effectDelete:
 					transaction.Delete(stored(change.key))
 				case effectAdd:
