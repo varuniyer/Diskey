@@ -35,7 +35,8 @@ const repositoryPath = "/opt/diskey"
 // The client ports of diskey, Valkey, etcd, and PostgreSQL.
 const diskeyPort, valkeyPort, etcdPort, postgresqlPort = "7001", "6379", "2379", "5432"
 
-// workloadOrder ends with D and E, which insert records, so the workloads before them run on the loaded records alone.
+// workloadOrder holds the last letters of go-ycsb's workload files. It ends with the two that insert records, so the
+// workloads before them run on the loaded records alone.
 var workloadOrder = []string{"a", "b", "c", "f", "d", "e"}
 
 var cpuField = regexp.MustCompile(`cpu=([0-9]+)/([0-9]+)/([0-9]+)`)

@@ -22,31 +22,44 @@ The matched settings of the network stores are these.
 - Each server listens over TLS with a P-256 certificate from a per-instance certificate authority, and each client verifies the certificate against that authority. Every program uses its own default TLS version and cipher suites.
 - Every acknowledged write reached the disk. Diskey commits through a group-commit window of 2 milliseconds, etcd syncs its write-ahead log by default, Valkey syncs on every write, and PostgreSQL syncs each commit by default.
 
+### Workloads
+
+The workloads are YCSB's six [core workloads](https://github.com/brianfrankcooper/YCSB/wiki/Core-Workloads), under the names that YCSB gives them. The table states what go-ycsb's files at v1.0.3 set. Each workload but Read latest chooses its records uniformly, and in YCSB's files at 0.17.0 the same five use a Zipfian distribution. A scan reads from 1 to 100 records, with each length equally likely.
+
+| Workload | Operations | go-ycsb's file |
+| --- | --- | --- |
+| Update heavy | 50% reads and 50% updates | `workloada` |
+| Read mostly | 95% reads and 5% updates | `workloadb` |
+| Read only | 100% reads | `workloadc` |
+| Read latest | 95% reads, which favor the newest records, and 5% inserts | `workloadd` |
+| Short ranges | 95% scans and 5% inserts | `workloade` |
+| Read-modify-write | 50% reads and 50% updates that read the record first | `workloadf` |
+
 ## Network Key-Value Stores
 
-Each store started with a fresh load on each instance. The one-processor runs took five rounds, and a round ran workloads A, B, C, F, D, and E in turn, each at 1 thread and then at 64 threads. The workload E results list Diskey, etcd, and PostgreSQL, because go-ycsb's Redis binding returns `scan is not supported` from `Scan` (`db/redis/db.go`, line 107). The highest CPU of go-ycsb's three processors was 62 percent in any one-processor run.
+Each store started with a fresh load on each instance. The one-processor runs took five rounds, and a round ran Update heavy, Read mostly, Read only, Read-modify-write, Read latest, and Short ranges in turn, each at 1 thread and then at 64 threads. The results of Short ranges list Diskey, etcd, and PostgreSQL, because go-ycsb's Redis binding returns `scan is not supported` from `Scan` (`db/redis/db.go`, line 107). The highest CPU of go-ycsb's three processors was 62 percent in any one-processor run.
 
 ### One Thread
 
-| Store | A | B | C | D | F |
+| Store | Update heavy | Read mostly | Read only | Read latest | Read-modify-write |
 | --- | --- | --- | --- | --- | --- |
 | Diskey | 269 ± 1 | 2,565 ± 19 | 57,994 ± 892 | 2,578 ± 25 | 401 ± 1 |
 | etcd | 1,024 ± 5 | 4,613 ± 40 | 8,039 ± 86 | 4,669 ± 28 | 1,435 ± 7 |
 | Valkey | 713 ± 11 | 6,540 ± 43 | 57,948 ± 533 | 6,578 ± 40 | 1,098 ± 3 |
 | PostgreSQL | 1,920 ± 22 | 12,420 ± 107 | 41,769 ± 222 | 13,400 ± 41 | 2,897 ± 18 |
 
-Workload E reached 1,881 ± 13 for Diskey, 38 ± 1 for etcd, and 4,323 ± 132 for PostgreSQL.
+Short ranges reached 1,881 ± 13 for Diskey, 38 ± 1 for etcd, and 4,323 ± 132 for PostgreSQL.
 
 ### 64 Threads
 
-| Store | A | B | C | D | F |
+| Store | Update heavy | Read mostly | Read only | Read latest | Read-modify-write |
 | --- | --- | --- | --- | --- | --- |
 | Diskey | 14,395 ± 89 | 73,585 ± 1,375 | 113,736 ± 2,352 | 83,251 ± 1,044 | 20,058 ± 189 |
 | etcd | 3,487 ± 57 | 6,913 ± 113 | 12,822 ± 232 | 7,008 ± 99 | 4,284 ± 98 |
 | Valkey | 12,527 ± 193 | 17,081 ± 62 | 152,024 ± 1,700 | 16,850 ± 70 | 13,395 ± 127 |
 | PostgreSQL | 15,627 ± 251 | 24,043 ± 594 | 26,172 ± 428 | 25,433 ± 710 | 19,494 ± 766 |
 
-Workload E reached 9,824 ± 72 for Diskey, 44 ± 2 for etcd, and 5,331 ± 101 for PostgreSQL.
+Short ranges reached 9,824 ± 72 for Diskey, 44 ± 2 for etcd, and 5,331 ± 101 for PostgreSQL.
 
 ### Load Speed
 
@@ -59,16 +72,16 @@ Workload E reached 9,824 ± 72 for Diskey, 44 ± 2 for etcd, and 5,331 ± 101 fo
 
 ### Four Processors
 
-A server with 4 processors ran workloads A, B, C, D, and F at 64 threads, three rounds each on a fresh load. These rates come from a larger server and three rounds, so they compare only with each other. The second table gives the highest CPU of go-ycsb's four processors in any round of the five instances.
+A server with 4 processors ran every workload but Short ranges at 64 threads, three rounds each on a fresh load. These rates come from a larger server and three rounds, so they compare only with each other. The second table gives the highest CPU of go-ycsb's four processors in any round of the five instances.
 
-| Store | A | B | C | D | F |
+| Store | Update heavy | Read mostly | Read only | Read latest | Read-modify-write |
 | --- | --- | --- | --- | --- | --- |
 | Diskey | 14,633 ± 103 | 116,272 ± 2,306 | 337,493 ± 4,557 | 127,000 ± 1,405 | 21,399 ± 166 |
 | etcd | 9,956 ± 79 | 14,530 ± 231 | 32,503 ± 819 | 14,475 ± 251 | 10,301 ± 72 |
 | Valkey | 14,367 ± 261 | 18,755 ± 52 | 155,231 ± 2,537 | 18,689 ± 106 | 15,621 ± 254 |
 | PostgreSQL | 20,281 ± 107 | 109,922 ± 2,312 | 119,318 ± 1,425 | 115,205 ± 1,751 | 14,582 ± 274 |
 
-| Store | A | B | C | D | F |
+| Store | Update heavy | Read mostly | Read only | Read latest | Read-modify-write |
 | --- | --- | --- | --- | --- | --- |
 | Diskey | 2% | 26% | 70% | 26% | 3% |
 | etcd | 7% | 13% | 31% | 13% | 7% |
@@ -77,18 +90,18 @@ A server with 4 processors ran workloads A, B, C, D, and F at 64 threads, three 
 
 ### p99 Latency by GOMAXPROCS
 
-Diskey's one-processor runs of Network Key-Value Stores had a `GOMAXPROCS` of 4. Five more instances ran them with a `GOMAXPROCS` of 1, from the same commit and for five rounds each. The table shows the p99 at 64 threads in ms under each setting, as the median of its 25 rounds. Workloads A, B, C, D, and F give the p99 of reads, and workload E gives the p99 of scans.
+Diskey's one-processor runs of Network Key-Value Stores had a `GOMAXPROCS` of 4. Five more instances ran them with a `GOMAXPROCS` of 1, from the same commit and for five rounds each. The table shows the p99 at 64 threads in ms under each setting, as the median of its 25 rounds. Short ranges gives the p99 of scans, and every other workload gives the p99 of reads.
 
-| GOMAXPROCS | A | B | C | D | E | F |
+| GOMAXPROCS | Update heavy | Read mostly | Read only | Read latest | Short ranges | Read-modify-write |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 2.7 | 6.8 | 1.3 | 6.2 | 30.5 | 2.0 |
 | 4 | 1.1 | 2.7 | 12.2 | 1.4 | 25.3 | 1.6 |
 
 ## Larger Than Memory
 
-Diskey and PostgreSQL each held 10,000,000 records of 1 KB, about 10 GB, under the one-processor limits of Network Key-Value Stores, so most of the records stayed out of memory. The records exceed etcd's 8 GiB backend quota, and Valkey keeps its data in memory, so both are left out. Each of five instances was an m9g.xlarge with a 60 GB gp3 volume. Each store took a fresh load and then ran workloads A, B, C, F, and E in turn at 64 threads, three 30-second rounds each. go-ycsb chose the records uniformly. The server settings are those of Network Key-Value Stores, and Diskey keeps its default node cache.
+Diskey and PostgreSQL each held 10,000,000 records of 1 KB, about 10 GB, under the one-processor limits of Network Key-Value Stores, so most of the records stayed out of memory. The records exceed etcd's 8 GiB backend quota, and Valkey keeps its data in memory, so both are left out. Each of five instances was an m9g.xlarge with a 60 GB gp3 volume. Each store took a fresh load and then ran Update heavy, Read mostly, Read only, Read-modify-write, and Short ranges in turn at 64 threads, three 30-second rounds each. go-ycsb chose the records uniformly. The server settings are those of Network Key-Value Stores, and Diskey keeps its default node cache.
 
-| Store | A | B | C | E | F |
+| Store | Update heavy | Read mostly | Read only | Short ranges | Read-modify-write |
 | --- | --- | --- | --- | --- | --- |
 | Diskey | 5,114 ± 29 | 3,213 ± 39 | 3,278 ± 111 | 325 ± 12 | 3,787 ± 85 |
 | PostgreSQL | 1,921 ± 37 | 2,126 ± 71 | 2,638 ± 53 | 56 ± 2 | 2,910 ± 93 |
@@ -112,7 +125,7 @@ Each store ran inside the go-ycsb process with a sync on every acknowledged writ
 
 ### One Thread
 
-| Store | A | B | C | D | E | F |
+| Store | Update heavy | Read mostly | Read only | Read latest | Short ranges | Read-modify-write |
 | --- | --- | --- | --- | --- | --- | --- |
 | Diskey | 269 ± 1 | 2,639 ± 21 | 188,823 ± 6,460 | 2,639 ± 21 | 1,980 ± 38 | 402 ± 1 |
 | bbolt | 166 ± 0 | 1,650 ± 6 | 319,158 ± 8,135 | 1,644 ± 11 | 1,448 ± 8 | 249 ± 2 |
@@ -122,7 +135,7 @@ Each store ran inside the go-ycsb process with a sync on every acknowledged writ
 
 ### 64 Threads
 
-| Store | A | B | C | D | E | F |
+| Store | Update heavy | Read mostly | Read only | Read latest | Short ranges | Read-modify-write |
 | --- | --- | --- | --- | --- | --- | --- |
 | Diskey | 13,861 ± 153 | 48,238 ± 1,565 | 180,714 ± 9,563 | 64,956 ± 4,719 | 5,638 ± 103 | 20,296 ± 357 |
 | bbolt | 2,232 ± 3 | 21,534 ± 182 | 322,923 ± 9,386 | 85,544 ± 216 | 12,152 ± 325 | 3,342 ± 3 |
@@ -130,7 +143,7 @@ Each store ran inside the go-ycsb process with a sync on every acknowledged writ
 | Pebble | 19,691 ± 162 | 30,116 ± 1,078 | 75,696 ± 1,716 | 54,579 ± 799 | 7,110 ± 199 | 24,363 ± 206 |
 | SQLite | 2,010 ± 5 | 19,584 ± 50 | 67,644 ± 1,960 | 19,234 ± 33 | 3,152 ± 112 | 3,010 ± 5 |
 
-Badger's rates fell across the five rounds at 64 threads. Its workload C rate fell from between 242,000 and 249,000 in round 1 to between 14,500 and 15,900 in round 5 on the five instances, where the processor's I/O wait read 93 to 94 percent. A Badger cell therefore depends on the number of rounds.
+Badger's rates fell across the five rounds at 64 threads. Its rate on Read only fell from between 242,000 and 249,000 in round 1 to between 14,500 and 15,900 in round 5 on the five instances, where the processor's I/O wait read 93 to 94 percent. A Badger cell therefore depends on the number of rounds.
 
 ### Load Speed
 
@@ -146,7 +159,7 @@ Badger's rates fell across the five rounds at 64 threads. Its workload C rate fe
 
 The in-process row runs the store and go-ycsb together on one processor. The TLS row gives the server one processor, on which it runs with a `GOMAXPROCS` of 4, and runs go-ycsb on three others of the same instance.
 
-| Path | A | B | C | D | E | F |
+| Path | Update heavy | Read mostly | Read only | Read latest | Short ranges | Read-modify-write |
 | --- | --- | --- | --- | --- | --- | --- |
 | In-process | 13,861 ± 153 | 48,238 ± 1,565 | 180,714 ± 9,563 | 64,956 ± 4,719 | 5,638 ± 103 | 20,296 ± 357 |
 | Over TLS | 14,395 ± 89 | 73,585 ± 1,375 | 113,736 ± 2,352 | 83,251 ± 1,044 | 9,824 ± 72 | 20,058 ± 189 |
@@ -255,19 +268,19 @@ The server reads each value into its reply and keeps one reply buffer of at most
 
 | workload, threads | operations per second | p50, ms | p99, ms | bytes allocated per operation | collector's share of the Go runtime's CPU time | peak PSS, MB |
 |---|---|---|---|---|---|---|
-| C 64 | 140,124 (139,006 to 142,134) | 0.43 (0.43 to 0.44) | 1.12 (1.11 to 1.13) | 1,518 | 2.3% (2.2 to 2.3) | 333 (330 to 336) |
-| C 256 | 136,247 (135,104 to 137,338) | 1.83 (1.81 to 1.84) | 4.29 (4.23 to 4.38) | 1,470 | 1.9% (1.9 to 2.0) | 384 (381 to 387) |
-| E 64 | 12,439 (12,352 to 12,519) | 4.91 (4.88 to 4.93) | 13.60 (13.54 to 13.67) | 63,644 | 7.5% (7.4 to 7.5) | 463 (459 to 467) |
-| E 256 | 12,404 (12,285 to 12,514) | 20.38 (20.19 to 20.59) | 39.40 (38.81 to 39.87) | 62,191 | 7.1% (7.0 to 7.1) | 628 (623 to 635) |
+| Read only, 64 | 140,124 (139,006 to 142,134) | 0.43 (0.43 to 0.44) | 1.12 (1.11 to 1.13) | 1,518 | 2.3% (2.2 to 2.3) | 333 (330 to 336) |
+| Read only, 256 | 136,247 (135,104 to 137,338) | 1.83 (1.81 to 1.84) | 4.29 (4.23 to 4.38) | 1,470 | 1.9% (1.9 to 2.0) | 384 (381 to 387) |
+| Short ranges, 64 | 12,439 (12,352 to 12,519) | 4.91 (4.88 to 4.93) | 13.60 (13.54 to 13.67) | 63,644 | 7.5% (7.4 to 7.5) | 463 (459 to 467) |
+| Short ranges, 256 | 12,404 (12,285 to 12,514) | 20.38 (20.19 to 20.59) | 39.40 (38.81 to 39.87) | 62,191 | 7.1% (7.0 to 7.1) | 628 (623 to 635) |
 
 ## Errors
 
-The go-ycsb runs behind the tables above set go-ycsb's `finishoperations`, which lets in-flight operations finish, and retry Badger conflicts. Their only errors were Valkey's workload E scans, which go-ycsb's Redis binding rejects. The extended runs recorded 3 failed batch conditions for the `extended` variant at 64 threads.
+The go-ycsb runs behind the tables above set go-ycsb's `finishoperations`, which lets in-flight operations finish, and retry Badger conflicts. Their only errors were Valkey's scans in Short ranges, which go-ycsb's Redis binding rejects. The extended runs recorded 3 failed batch conditions for the `extended` variant at 64 threads.
 
 Separate runs without those two settings counted errors from two sources.
 
-- etcd's workload A counts one error for each thread. `cmd/benchmark` ends go-ycsb with a signal, which cancels each thread's in-flight operation with `context canceled`. A run at 1 thread counted 1 such error and a run at 64 threads counted 64.
-- Badger's workload A, B, and F runs at 64 threads counted 35, 1, and 31 `Transaction Conflict. Please retry` errors after one load, and 37, 29, and 30 after a second load. The errors occur because the binding's update reads and writes a record in one optimistic transaction and gives up on a conflict. The patch retries on `badger.ErrConflict`.
+- etcd's run of Update heavy counts one error for each thread. `cmd/benchmark` ends go-ycsb with a signal, which cancels each thread's in-flight operation with `context canceled`. A run at 1 thread counted 1 such error and a run at 64 threads counted 64.
+- Badger's runs of Update heavy, Read mostly, and Read-modify-write at 64 threads counted 35, 1, and 31 `Transaction Conflict. Please retry` errors after one load, and 37, 29, and 30 after a second load. The errors occur because the binding's update reads and writes a record in one optimistic transaction and gives up on a conflict. The patch retries on `badger.ErrConflict`.
 
 ## Rerunning
 

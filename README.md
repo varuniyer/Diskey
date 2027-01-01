@@ -120,20 +120,20 @@ Among etcd, FoundationDB, TiKV, Amazon DynamoDB, and Valkey at the versions list
 
 ## Benchmark
 
-go-ycsb ran workloads A to F with 64 threads over 500,000 records of 1 KB against Diskey, etcd 3.7.5, Valkey 9.2.2 with `appendfsync always`, and PostgreSQL 18.3. Each server ran over TLS on one processor with 3.9 GB of memory and synced every acknowledged write, and go-ycsb ran on three other processors of the same instance over loopback. Each rate is the mean ± sample standard deviation across five instances, in operations per second, of each instance's mean over five 30-second runs.
+go-ycsb ran six workloads with 64 threads over 500,000 records of 1 KB against Diskey, etcd 3.7.5, Valkey 9.2.2 with `appendfsync always`, and PostgreSQL 18.3. Each server ran over TLS on one processor with 3.9 GB of memory and synced every acknowledged write, and go-ycsb ran on three other processors of the same instance over loopback. The workloads carry [YCSB's names](https://github.com/brianfrankcooper/YCSB/wiki/Core-Workloads) (see [Workloads](docs/benchmarks.md#workloads)). Each rate is the mean ± sample standard deviation across five instances, in operations per second, of each instance's mean over five 30-second runs.
 
-| Store | A | B | C | D | F |
+| Store | Update heavy | Read mostly | Read only | Read latest | Read-modify-write |
 | --- | --- | --- | --- | --- | --- |
 | Diskey | 14,395 ± 89 | 73,585 ± 1,375 | 113,736 ± 2,352 | 83,251 ± 1,044 | 20,058 ± 189 |
 | etcd | 3,487 ± 57 | 6,913 ± 113 | 12,822 ± 232 | 7,008 ± 99 | 4,284 ± 98 |
 | Valkey | 12,527 ± 193 | 17,081 ± 62 | 152,024 ± 1,700 | 16,850 ± 70 | 13,395 ± 127 |
 | PostgreSQL | 15,627 ± 251 | 24,043 ± 594 | 26,172 ± 428 | 25,433 ± 710 | 19,494 ± 766 |
 
-Workload E, the scan workload, reached 9,824 ± 72 for Diskey, 44 ± 2 for etcd, and 5,331 ± 101 for PostgreSQL, and go-ycsb's Redis binding returns an error for scans. At 64 threads PostgreSQL's rate was the highest of the four on workload A, Diskey's on workloads B, D, and E, and Valkey's on workload C, and Diskey's and PostgreSQL's rates on workload F were within one standard deviation of each other. At one thread Diskey's rate was the lowest of the four on workloads A, B, D, and F, where each of its writes waits for two syncs and a 2-millisecond group-commit window.
+Short ranges reached 9,824 ± 72 for Diskey, 44 ± 2 for etcd, and 5,331 ± 101 for PostgreSQL, and go-ycsb's Redis binding returns an error for scans. At 64 threads PostgreSQL's rate was the highest of the four on Update heavy, Diskey's on Read mostly, Read latest, and Short ranges, and Valkey's on Read only. Diskey's and PostgreSQL's rates on Read-modify-write were within one standard deviation of each other. At one thread Diskey's rate was the lowest of the four on Update heavy, Read mostly, Read latest, and Read-modify-write, where each of its writes waits for two syncs and a 2-millisecond group-commit window.
 
-With 10,000,000 records, about 10 GB, under the same limits, Diskey and PostgreSQL ran workloads A, B, C, F, and E with uniformly chosen records.
+With 10,000,000 records, about 10 GB, under the same limits, Diskey and PostgreSQL ran every workload but Read latest with uniformly chosen records.
 
-| Store | A | B | C | E | F |
+| Store | Update heavy | Read mostly | Read only | Short ranges | Read-modify-write |
 | --- | --- | --- | --- | --- | --- |
 | Diskey | 5,114 ± 29 | 3,213 ± 39 | 3,278 ± 111 | 325 ± 12 | 3,787 ± 85 |
 | PostgreSQL | 1,921 ± 37 | 2,126 ± 71 | 2,638 ± 53 | 56 ± 2 | 2,910 ± 93 |

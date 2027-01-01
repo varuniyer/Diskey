@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// readBuffers runs one fresh server on processor 0 with its data directory in memory, loads it, and runs workloads C
-// and E at 64 and 256 threads from go-ycsb on processors 1 to 3. Each run prints one line with the allocation, the
-// collector's share, and the peak PSS. benchmark readbuffers ROUND SECONDS DIRECTORY
+// readBuffers runs one fresh server on processor 0 with its data directory in memory, loads it, and runs Read only
+// and Short ranges (see docs/benchmarks.md) at 64 and 256 threads from go-ycsb on processors 1 to 3. Each run prints
+// one line with the allocation, the collector's share, and the peak PSS. benchmark readbuffers ROUND SECONDS DIRECTORY
 func readBuffers(arguments []string) {
 	requireArguments(arguments, 3)
 	round, limit, directory := arguments[0], arguments[1], arguments[2]

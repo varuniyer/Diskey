@@ -1,137 +1,137 @@
 group,store,workload,threads,mean_ops_per_s,sample_stdev,lowest_instance,highest_instance
-network,diskey,A,1,269,1,267,270
-network,diskey,B,1,2565,19,2551,2598
-network,diskey,C,1,57994,892,56735,59186
-network,diskey,D,1,2578,25,2548,2608
-network,diskey,E,1,1881,13,1869,1902
-network,diskey,F,1,401,1,400,402
-network,diskey,A,64,14395,89,14281,14511
-network,diskey,B,64,73585,1375,72392,75941
-network,diskey,C,64,113736,2352,111168,117275
-network,diskey,D,64,83251,1044,82486,85007
-network,diskey,E,64,9824,72,9720,9911
-network,diskey,F,64,20058,189,19827,20309
-network,etcd,A,1,1024,5,1021,1034
-network,etcd,B,1,4613,40,4562,4669
-network,etcd,C,1,8039,86,7936,8173
-network,etcd,D,1,4669,28,4640,4705
-network,etcd,E,1,38,1,37,40
-network,etcd,F,1,1435,7,1428,1444
-network,etcd,A,64,3487,57,3427,3564
-network,etcd,B,64,6913,113,6777,7051
-network,etcd,C,64,12822,232,12543,13154
-network,etcd,D,64,7008,99,6881,7143
-network,etcd,E,64,44,2,42,45
-network,etcd,F,64,4284,98,4112,4354
-network,Valkey,A,1,713,11,706,734
-network,Valkey,B,1,6540,43,6503,6610
-network,Valkey,C,1,57948,533,57210,58555
-network,Valkey,D,1,6578,40,6542,6634
-network,Valkey,F,1,1098,3,1094,1103
-network,Valkey,A,64,12527,193,12257,12757
-network,Valkey,B,64,17081,62,17001,17145
-network,Valkey,C,64,152024,1700,150310,153965
-network,Valkey,D,64,16850,70,16734,16904
-network,Valkey,F,64,13395,127,13238,13528
-network,PostgreSQL,A,1,1920,22,1895,1948
-network,PostgreSQL,B,1,12420,107,12325,12556
-network,PostgreSQL,C,1,41769,222,41454,42012
-network,PostgreSQL,D,1,13400,41,13362,13450
-network,PostgreSQL,E,1,4323,132,4110,4458
-network,PostgreSQL,F,1,2897,18,2874,2913
-network,PostgreSQL,A,64,15627,251,15281,15886
-network,PostgreSQL,B,64,24043,594,23181,24589
-network,PostgreSQL,C,64,26172,428,25699,26643
-network,PostgreSQL,D,64,25433,710,24333,26116
-network,PostgreSQL,E,64,5331,101,5226,5463
-network,PostgreSQL,F,64,19494,766,18275,20253
-in-process,diskey,A,1,269,1,268,270
-in-process,diskey,B,1,2639,21,2620,2670
-in-process,diskey,C,1,188823,6460,178252,194866
-in-process,diskey,D,1,2639,21,2603,2655
-in-process,diskey,E,1,1980,38,1937,2015
-in-process,diskey,F,1,402,1,400,403
-in-process,diskey,A,64,13861,153,13628,14023
-in-process,diskey,B,64,48238,1565,45931,49708
-in-process,diskey,C,64,180714,9563,167550,189594
-in-process,diskey,D,64,64956,4719,59403,68689
-in-process,diskey,E,64,5638,103,5483,5765
-in-process,diskey,F,64,20296,357,19747,20598
-in-process,bbolt,A,1,166,0,166,167
-in-process,bbolt,B,1,1650,6,1642,1657
-in-process,bbolt,C,1,319158,8135,307106,327599
-in-process,bbolt,D,1,1644,11,1628,1656
-in-process,bbolt,E,1,1448,8,1439,1459
-in-process,bbolt,F,1,249,2,247,252
-in-process,bbolt,A,64,2232,3,2229,2235
-in-process,bbolt,B,64,21534,182,21252,21705
-in-process,bbolt,C,64,322923,9386,308005,331521
-in-process,bbolt,D,64,85544,216,85208,85760
-in-process,bbolt,E,64,12152,325,11640,12402
-in-process,bbolt,F,64,3342,3,3339,3345
-in-process,Badger,A,1,723,6,715,729
-in-process,Badger,B,1,4483,52,4429,4567
-in-process,Badger,C,1,14886,890,13918,15825
-in-process,Badger,D,1,6490,59,6414,6574
-in-process,Badger,E,1,109,7,100,115
-in-process,Badger,F,1,1089,6,1081,1097
-in-process,Badger,A,64,17144,354,16681,17512
-in-process,Badger,B,64,68956,1712,67243,71825
-in-process,Badger,C,64,147388,2009,144724,149480
-in-process,Badger,D,64,109655,1230,108130,111512
-in-process,Badger,E,64,1366,27,1330,1398
-in-process,Badger,F,64,25936,375,25578,26519
-in-process,Pebble,A,1,760,8,754,775
-in-process,Pebble,B,1,6602,27,6579,6635
-in-process,Pebble,C,1,67142,2235,64399,69362
-in-process,Pebble,D,1,7950,23,7916,7971
-in-process,Pebble,E,1,3903,71,3802,3967
-in-process,Pebble,F,1,1152,3,1148,1155
-in-process,Pebble,A,64,19691,162,19496,19850
-in-process,Pebble,B,64,30116,1078,28514,31068
-in-process,Pebble,C,64,75696,1716,73247,77165
-in-process,Pebble,D,64,54579,799,53438,55402
-in-process,Pebble,E,64,7110,199,6807,7361
-in-process,Pebble,F,64,24363,206,24064,24526
-in-process,SQLite,A,1,1962,6,1953,1968
-in-process,SQLite,B,1,15492,109,15342,15600
-in-process,SQLite,C,1,65810,1976,63051,67886
-in-process,SQLite,D,1,15664,50,15594,15733
-in-process,SQLite,E,1,3132,114,2965,3241
-in-process,SQLite,F,1,2906,4,2902,2910
-in-process,SQLite,A,64,2010,5,2000,2014
-in-process,SQLite,B,64,19584,50,19529,19637
-in-process,SQLite,C,64,67644,1960,64958,69779
-in-process,SQLite,D,64,19234,33,19189,19278
-in-process,SQLite,E,64,3152,112,3001,3283
-in-process,SQLite,F,64,3010,5,3004,3016
-four-processor server,diskey,A,64,14633,103,14517,14752
-four-processor server,diskey,B,64,116272,2306,113888,119508
-four-processor server,diskey,C,64,337493,4557,331340,342062
-four-processor server,diskey,D,64,127000,1405,125570,128825
-four-processor server,diskey,F,64,21399,166,21168,21571
-four-processor server,etcd,A,64,9956,79,9824,10034
-four-processor server,etcd,B,64,14530,231,14190,14730
-four-processor server,etcd,C,64,32503,819,31203,33359
-four-processor server,etcd,D,64,14475,251,14072,14660
-four-processor server,etcd,F,64,10301,72,10181,10367
-four-processor server,Valkey,A,64,14367,261,14128,14738
-four-processor server,Valkey,B,64,18755,52,18667,18793
-four-processor server,Valkey,C,64,155231,2537,151472,158614
-four-processor server,Valkey,D,64,18689,106,18504,18778
-four-processor server,Valkey,F,64,15621,254,15178,15814
-four-processor server,PostgreSQL,A,64,20281,107,20096,20360
-four-processor server,PostgreSQL,B,64,109922,2312,106611,111993
-four-processor server,PostgreSQL,C,64,119318,1425,118046,121451
-four-processor server,PostgreSQL,D,64,115205,1751,113205,117356
-four-processor server,PostgreSQL,F,64,14582,274,14368,14900
-larger-than-memory,diskey,A,64,5114,29,5080,5156
-larger-than-memory,diskey,B,64,3213,39,3169,3266
-larger-than-memory,diskey,C,64,3278,111,3095,3392
-larger-than-memory,diskey,E,64,325,12,311,338
-larger-than-memory,diskey,F,64,3787,85,3686,3917
-larger-than-memory,PostgreSQL,A,64,1921,37,1891,1981
-larger-than-memory,PostgreSQL,B,64,2126,71,2047,2208
-larger-than-memory,PostgreSQL,C,64,2638,53,2561,2698
-larger-than-memory,PostgreSQL,E,64,56,2,54,58
-larger-than-memory,PostgreSQL,F,64,2910,93,2820,3051
+network,diskey,Update heavy,1,269,1,267,270
+network,diskey,Read mostly,1,2565,19,2551,2598
+network,diskey,Read only,1,57994,892,56735,59186
+network,diskey,Read latest,1,2578,25,2548,2608
+network,diskey,Short ranges,1,1881,13,1869,1902
+network,diskey,Read-modify-write,1,401,1,400,402
+network,diskey,Update heavy,64,14395,89,14281,14511
+network,diskey,Read mostly,64,73585,1375,72392,75941
+network,diskey,Read only,64,113736,2352,111168,117275
+network,diskey,Read latest,64,83251,1044,82486,85007
+network,diskey,Short ranges,64,9824,72,9720,9911
+network,diskey,Read-modify-write,64,20058,189,19827,20309
+network,etcd,Update heavy,1,1024,5,1021,1034
+network,etcd,Read mostly,1,4613,40,4562,4669
+network,etcd,Read only,1,8039,86,7936,8173
+network,etcd,Read latest,1,4669,28,4640,4705
+network,etcd,Short ranges,1,38,1,37,40
+network,etcd,Read-modify-write,1,1435,7,1428,1444
+network,etcd,Update heavy,64,3487,57,3427,3564
+network,etcd,Read mostly,64,6913,113,6777,7051
+network,etcd,Read only,64,12822,232,12543,13154
+network,etcd,Read latest,64,7008,99,6881,7143
+network,etcd,Short ranges,64,44,2,42,45
+network,etcd,Read-modify-write,64,4284,98,4112,4354
+network,Valkey,Update heavy,1,713,11,706,734
+network,Valkey,Read mostly,1,6540,43,6503,6610
+network,Valkey,Read only,1,57948,533,57210,58555
+network,Valkey,Read latest,1,6578,40,6542,6634
+network,Valkey,Read-modify-write,1,1098,3,1094,1103
+network,Valkey,Update heavy,64,12527,193,12257,12757
+network,Valkey,Read mostly,64,17081,62,17001,17145
+network,Valkey,Read only,64,152024,1700,150310,153965
+network,Valkey,Read latest,64,16850,70,16734,16904
+network,Valkey,Read-modify-write,64,13395,127,13238,13528
+network,PostgreSQL,Update heavy,1,1920,22,1895,1948
+network,PostgreSQL,Read mostly,1,12420,107,12325,12556
+network,PostgreSQL,Read only,1,41769,222,41454,42012
+network,PostgreSQL,Read latest,1,13400,41,13362,13450
+network,PostgreSQL,Short ranges,1,4323,132,4110,4458
+network,PostgreSQL,Read-modify-write,1,2897,18,2874,2913
+network,PostgreSQL,Update heavy,64,15627,251,15281,15886
+network,PostgreSQL,Read mostly,64,24043,594,23181,24589
+network,PostgreSQL,Read only,64,26172,428,25699,26643
+network,PostgreSQL,Read latest,64,25433,710,24333,26116
+network,PostgreSQL,Short ranges,64,5331,101,5226,5463
+network,PostgreSQL,Read-modify-write,64,19494,766,18275,20253
+in-process,diskey,Update heavy,1,269,1,268,270
+in-process,diskey,Read mostly,1,2639,21,2620,2670
+in-process,diskey,Read only,1,188823,6460,178252,194866
+in-process,diskey,Read latest,1,2639,21,2603,2655
+in-process,diskey,Short ranges,1,1980,38,1937,2015
+in-process,diskey,Read-modify-write,1,402,1,400,403
+in-process,diskey,Update heavy,64,13861,153,13628,14023
+in-process,diskey,Read mostly,64,48238,1565,45931,49708
+in-process,diskey,Read only,64,180714,9563,167550,189594
+in-process,diskey,Read latest,64,64956,4719,59403,68689
+in-process,diskey,Short ranges,64,5638,103,5483,5765
+in-process,diskey,Read-modify-write,64,20296,357,19747,20598
+in-process,bbolt,Update heavy,1,166,0,166,167
+in-process,bbolt,Read mostly,1,1650,6,1642,1657
+in-process,bbolt,Read only,1,319158,8135,307106,327599
+in-process,bbolt,Read latest,1,1644,11,1628,1656
+in-process,bbolt,Short ranges,1,1448,8,1439,1459
+in-process,bbolt,Read-modify-write,1,249,2,247,252
+in-process,bbolt,Update heavy,64,2232,3,2229,2235
+in-process,bbolt,Read mostly,64,21534,182,21252,21705
+in-process,bbolt,Read only,64,322923,9386,308005,331521
+in-process,bbolt,Read latest,64,85544,216,85208,85760
+in-process,bbolt,Short ranges,64,12152,325,11640,12402
+in-process,bbolt,Read-modify-write,64,3342,3,3339,3345
+in-process,Badger,Update heavy,1,723,6,715,729
+in-process,Badger,Read mostly,1,4483,52,4429,4567
+in-process,Badger,Read only,1,14886,890,13918,15825
+in-process,Badger,Read latest,1,6490,59,6414,6574
+in-process,Badger,Short ranges,1,109,7,100,115
+in-process,Badger,Read-modify-write,1,1089,6,1081,1097
+in-process,Badger,Update heavy,64,17144,354,16681,17512
+in-process,Badger,Read mostly,64,68956,1712,67243,71825
+in-process,Badger,Read only,64,147388,2009,144724,149480
+in-process,Badger,Read latest,64,109655,1230,108130,111512
+in-process,Badger,Short ranges,64,1366,27,1330,1398
+in-process,Badger,Read-modify-write,64,25936,375,25578,26519
+in-process,Pebble,Update heavy,1,760,8,754,775
+in-process,Pebble,Read mostly,1,6602,27,6579,6635
+in-process,Pebble,Read only,1,67142,2235,64399,69362
+in-process,Pebble,Read latest,1,7950,23,7916,7971
+in-process,Pebble,Short ranges,1,3903,71,3802,3967
+in-process,Pebble,Read-modify-write,1,1152,3,1148,1155
+in-process,Pebble,Update heavy,64,19691,162,19496,19850
+in-process,Pebble,Read mostly,64,30116,1078,28514,31068
+in-process,Pebble,Read only,64,75696,1716,73247,77165
+in-process,Pebble,Read latest,64,54579,799,53438,55402
+in-process,Pebble,Short ranges,64,7110,199,6807,7361
+in-process,Pebble,Read-modify-write,64,24363,206,24064,24526
+in-process,SQLite,Update heavy,1,1962,6,1953,1968
+in-process,SQLite,Read mostly,1,15492,109,15342,15600
+in-process,SQLite,Read only,1,65810,1976,63051,67886
+in-process,SQLite,Read latest,1,15664,50,15594,15733
+in-process,SQLite,Short ranges,1,3132,114,2965,3241
+in-process,SQLite,Read-modify-write,1,2906,4,2902,2910
+in-process,SQLite,Update heavy,64,2010,5,2000,2014
+in-process,SQLite,Read mostly,64,19584,50,19529,19637
+in-process,SQLite,Read only,64,67644,1960,64958,69779
+in-process,SQLite,Read latest,64,19234,33,19189,19278
+in-process,SQLite,Short ranges,64,3152,112,3001,3283
+in-process,SQLite,Read-modify-write,64,3010,5,3004,3016
+four-processor server,diskey,Update heavy,64,14633,103,14517,14752
+four-processor server,diskey,Read mostly,64,116272,2306,113888,119508
+four-processor server,diskey,Read only,64,337493,4557,331340,342062
+four-processor server,diskey,Read latest,64,127000,1405,125570,128825
+four-processor server,diskey,Read-modify-write,64,21399,166,21168,21571
+four-processor server,etcd,Update heavy,64,9956,79,9824,10034
+four-processor server,etcd,Read mostly,64,14530,231,14190,14730
+four-processor server,etcd,Read only,64,32503,819,31203,33359
+four-processor server,etcd,Read latest,64,14475,251,14072,14660
+four-processor server,etcd,Read-modify-write,64,10301,72,10181,10367
+four-processor server,Valkey,Update heavy,64,14367,261,14128,14738
+four-processor server,Valkey,Read mostly,64,18755,52,18667,18793
+four-processor server,Valkey,Read only,64,155231,2537,151472,158614
+four-processor server,Valkey,Read latest,64,18689,106,18504,18778
+four-processor server,Valkey,Read-modify-write,64,15621,254,15178,15814
+four-processor server,PostgreSQL,Update heavy,64,20281,107,20096,20360
+four-processor server,PostgreSQL,Read mostly,64,109922,2312,106611,111993
+four-processor server,PostgreSQL,Read only,64,119318,1425,118046,121451
+four-processor server,PostgreSQL,Read latest,64,115205,1751,113205,117356
+four-processor server,PostgreSQL,Read-modify-write,64,14582,274,14368,14900
+larger-than-memory,diskey,Update heavy,64,5114,29,5080,5156
+larger-than-memory,diskey,Read mostly,64,3213,39,3169,3266
+larger-than-memory,diskey,Read only,64,3278,111,3095,3392
+larger-than-memory,diskey,Short ranges,64,325,12,311,338
+larger-than-memory,diskey,Read-modify-write,64,3787,85,3686,3917
+larger-than-memory,PostgreSQL,Update heavy,64,1921,37,1891,1981
+larger-than-memory,PostgreSQL,Read mostly,64,2126,71,2047,2208
+larger-than-memory,PostgreSQL,Read only,64,2638,53,2561,2698
+larger-than-memory,PostgreSQL,Short ranges,64,56,2,54,58
+larger-than-memory,PostgreSQL,Read-modify-write,64,2910,93,2820,3051
