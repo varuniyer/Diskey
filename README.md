@@ -8,7 +8,7 @@ Diskey is a key-value store written in Go that runs as one server on one machine
 
 ## Motivation
 
-I wanted a key-value server whose own source decides which system calls it may make. [sealed-Go-Linux](https://github.com/varuniyer/sealed-Go-Linux) derives a filter of those calls from this repository's Go source at each image build. It runs the server under that filter, as a user of its own that writes its data directory alone (see its [Services](https://github.com/varuniyer/sealed-Go-Linux/blob/main/docs/hardening.md#services)). I also wanted extended operations that take fewer bytes on the network than the basic operations, which are get, put, delete, and scan. The benchmarks compare 18 extended operations with plain variants, which use the basic operations alone (see [Extended Operations](docs/benchmarks.md#extended-operations)). Each of the 18 took fewer bytes than its plain variant.
+I wanted a key-value server whose own source decides which system calls it may make. [sealed-Go-Linux](https://github.com/varuniyer/sealed-Go-Linux) derives a filter of those calls from this repository's Go source at each image build. It runs the server under that filter, as a user of its own that writes its data directory alone (see its [Services](https://github.com/varuniyer/sealed-Go-Linux/blob/main/docs/hardening.md#services)). I also wanted extended operations that take fewer bytes on the network than the basic operations, which are get, put, delete, and scan. The benchmarks compare 17 extended operations with plain variants, which use the basic operations alone (see [Extended Operations](docs/benchmarks.md#extended-operations)). Each of the 17 took fewer bytes than its plain variant.
 
 ## Quickstart
 
@@ -101,7 +101,6 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 | Row | Diskey | etcd | FoundationDB | TiKV | Amazon DynamoDB | Valkey |
 | --- | --- | --- | --- | --- | --- | --- |
 | Put with a time to live | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
-| Expiry instant in the reply | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 
 ### Servers
 
@@ -116,7 +115,7 @@ The table compares Diskey with etcd v3.7.5, FoundationDB 8.0.1, TiKV v8.5.8, Ama
 | Data larger than memory | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ |
 | Prometheus metrics | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ |
 
-Among etcd, FoundationDB, TiKV, Amazon DynamoDB, and Valkey at the versions listed, only Diskey has ✅ in the rows for count grouped by a delimiter, count grouped by a length, and expiry instant in the reply.
+Among etcd, FoundationDB, TiKV, Amazon DynamoDB, and Valkey at the versions listed, only Diskey has ✅ in the rows for count grouped by a delimiter and count grouped by a length.
 
 ## Benchmark
 

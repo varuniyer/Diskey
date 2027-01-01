@@ -1,12 +1,9 @@
 package main
 
 import (
-	"bytes"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"iter"
-	"time"
 
 	"github.com/varuniyer/Diskey/client"
 )
@@ -256,25 +253,6 @@ func cases() []testCase {
 		}},
 	)
 
-	testCases = append(testCases,
-		testCase{name: "lease", variant: "extended", operation: func(thread *benchmarkThread) error {
-			_, err := thread.connection.Lease([]byte(leaseKey(thread.random.IntN(leaseKeys))), thread.owner, 5000)
-			return err
-		}},
-		testCase{name: "lease", variant: "plain", operation: func(thread *benchmarkThread) error {
-			key := []byte(leaseKey(thread.random.IntN(leaseKeys)))
-			entry, found, err := thread.connection.Get(key)
-			if err != nil {
-				return err
-			}
-			now := time.Now().UnixNano()
-			if found && len(entry.Value) >= 8 && int64(binary.BigEndian.Uint64(entry.Value)) > now && !bytes.Equal(entry.Value[8:], thread.owner) {
-				return nil
-			}
-			_, err = thread.connection.Put(key, append(binary.BigEndian.AppendUint64(nil, uint64(now+5_000_000_000)), thread.owner...))
-			return err
-		}},
-	)
 	testCases = append(testCases, operationCases()...)
 	return testCases
 }

@@ -30,14 +30,12 @@ var tenants = 100
 const (
 	itemsPerTenant    = 5000
 	valueSize         = 1000
-	leaseKeys         = 10000
 	temporaryKeyCount = 100000
 )
 
 func itemKey(tenant, item int) string { return fmt.Sprintf("tenant/%03d/item/%05d", tenant, item) }
 func tenantPrefix(tenant int) string  { return fmt.Sprintf("tenant/%03d/item/", tenant) }
 func counterKey(tenant int) string    { return fmt.Sprintf("counter/%03d", tenant) }
-func leaseKey(i int) string           { return fmt.Sprintf("lease/%05d", i) }
 func temporaryKey(i int) string       { return fmt.Sprintf("temporary/item/%06d", i) }
 
 // upperBound is the smallest text above every text that starts with prefix, whose last byte is below 0xff.
@@ -60,7 +58,6 @@ type benchmarkThread struct {
 	connection       *client.Client
 	ctx              context.Context
 	versionsOfKeys   map[string]uint64
-	owner            []byte
 	nextTemporaryKey *atomic.Int64
 	since            uint64
 }
@@ -154,7 +151,7 @@ func runCase(run *benchmarkRun, benchmarkCase testCase, threads int) int {
 	ctx := context.Background()
 	benchmarkThreads := make([]*benchmarkThread, threads)
 	for i := range benchmarkThreads {
-		thread := &benchmarkThread{random: rand.New(rand.NewPCG(uint64(i)+1, 99)), ctx: ctx, versionsOfKeys: map[string]uint64{}, owner: fmt.Appendf(nil, "worker-%d", i), nextTemporaryKey: &run.nextTemporaryKey}
+		thread := &benchmarkThread{random: rand.New(rand.NewPCG(uint64(i)+1, 99)), ctx: ctx, versionsOfKeys: map[string]uint64{}, nextTemporaryKey: &run.nextTemporaryKey}
 		thread.connection = run.dialDiskey()
 		benchmarkThreads[i] = thread
 		if benchmarkCase.begin != nil {

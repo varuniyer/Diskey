@@ -197,7 +197,6 @@ The bytes are per operation and come from the server's network counters at 1 thr
 | groupcount | 95 | 2,383 | 32,547 | 16,538,484 | 16,568,553 |
 | condget | 113 | 89 | 113 | 1,093 | 1,004 |
 | batch | 1,288 | 1,192 | 1,426 | 1,364 | 310 |
-| lease | 114 | 87 | 185 | 172 | 156 |
 | rangescan | 231 | 104,080 | 403 | 104,208 | 300 |
 | rangedelete | 135 | 124 | 491 | 535 | 767 |
 | conditionversion | 145 | 99 | 318 | 273 | 347 |
@@ -233,8 +232,6 @@ The next table gives rates in operations per second and latencies in millisecond
 | condget | plain | 9,047 | 0.11 | 0.15 | 142,331 | 0.42 | 0.79 |
 | batch | extended | 128 | 7.78 | 8.14 | 6,661 | 9.54 | 22.16 |
 | batch | plain | 66 | 15.22 | 15.66 | 3,584 | 17.68 | 48.72 |
-| lease | extended | 134 | 7.47 | 7.71 | 8,024 | 7.95 | 8.41 |
-| lease | plain | 179 | 7.63 | 7.96 | 111,657 | 0.21 | 10.71 |
 | rangescan | extended | 2,320 | 0.39 | 0.79 | 5,453 | 11.71 | 25.40 |
 | rangescan | plain | 1,447 | 0.65 | 1.22 | 5,071 | 10.28 | 25.10 |
 | rangedelete | extended | 134 | 7.49 | 7.72 | 7,022 | 9.05 | 9.67 |
