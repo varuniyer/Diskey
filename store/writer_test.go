@@ -26,6 +26,11 @@ func writerStep(i int) step {
 	if i%3 == 0 {
 		workloadStep.changes = append(workloadStep.changes, change{key: fmt.Sprintf("k/%03d", i*7%300), isDelete: true})
 	}
+	if i%2 == 0 {
+		// The commit's number is the clock. Half of these keys expire, and later commits renew the others before they do.
+		workloadStep.changes = append(workloadStep.changes, change{key: fmt.Sprintf("e/%03d", i%200), value: []byte(strconv.Itoa(i)), expiry: uint64(i + 100 + i%4*100), hasExpiry: true})
+		workloadStep.now, workloadStep.hasNow = uint64(i), true
+	}
 	if i%50 == 0 {
 		workloadStep.changes = append(workloadStep.changes, change{key: fmt.Sprintf("big/%d", i/50%48), value: []byte(strings.Repeat(fmt.Sprintf("%016d", i), 1280))})
 	}
