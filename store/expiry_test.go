@@ -58,7 +58,7 @@ func TestOpenUpgradesAStoreWithoutExpiries(t *testing.T) {
 		if upgraded.root.Magic != rootMagic {
 			t.Errorf("the open store has the root format %s", upgraded.root.Magic)
 		}
-		if err := commitStep(upgraded, step{changes: []change{{key: "d", value: []byte("v")}}}); err != nil {
+		if err := commitStep(upgraded, step{changes: []change{{key: "d", value: []byte("v"), expiry: 5, hasExpiry: true}}}); err != nil {
 			t.Fatal(err)
 		}
 		if err := upgraded.Checkpoint(); err != nil {
@@ -68,7 +68,7 @@ func TestOpenUpgradesAStoreWithoutExpiries(t *testing.T) {
 			t.Fatal(err)
 		}
 		with := maps.Clone(want)
-		with["d"] = "v"
+		with["d"] = expiring("v", 5)
 		if found, err := contents(upgraded); err != nil || !maps.Equal(found, with) {
 			t.Fatalf("the upgraded store holds %s, %v and should hold %s", short(found), err, short(with))
 		}

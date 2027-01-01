@@ -16,13 +16,16 @@ var castagnoli = crc32.MakeTable(crc32.Castagnoli)
 const headerBytes = 12
 
 // A change is a put of value under key at version, or a delete of key where isDelete is set. A compressed put
-// carries the stored bytes of its compressed value in storedBytes, and a raw put leaves storedBytes nil.
+// carries the stored bytes of its compressed value in storedBytes, and a raw put leaves storedBytes nil. A put with
+// hasExpiry has an expiry, in milliseconds since the Unix epoch.
 type change struct {
 	key         string
 	value       []byte
 	storedBytes []byte
 	version     uint64
+	expiry      uint64
 	isDelete    bool
+	hasExpiry   bool
 }
 
 // logged returns the bytes that the log holds for a put's value, which are the stored bytes of a compressed put.
@@ -49,6 +52,10 @@ func encodeRecord(sequence uint64, changes []change, chainedChecksum uint32) []b
 		switch {
 		case currentChange.isDelete:
 			encoded = append(encoded, 1)
+		case currentChange.storedBytes != nil && currentChange.hasExpiry:
+			encoded = append(encoded, 4)
+		case currentChange.hasExpiry:
+			encoded = append(encoded, 3)
 		case currentChange.storedBytes != nil:
 			encoded = append(encoded, 2)
 		default:
@@ -58,6 +65,9 @@ func encodeRecord(sequence uint64, changes []change, chainedChecksum uint32) []b
 		encoded = append(encoded, currentChange.key...)
 		if !currentChange.isDelete {
 			encoded = binary.BigEndian.AppendUint64(encoded, currentChange.version)
+			if currentChange.hasExpiry {
+				encoded = binary.BigEndian.AppendUint64(encoded, currentChange.expiry)
+			}
 			encoded = binary.BigEndian.AppendUint32(encoded, uint32(len(currentChange.logged())))
 			encoded = append(encoded, currentChange.logged()...)
 		}
@@ -89,18 +99,26 @@ func decodeRecord(payload []byte) (sequence uint64, changes []change, whole bool
 	}
 	for at := 8; at < len(payload); {
 		start, end, whole := lengthPrefixed(payload, at+1)
-		if !whole || payload[at] > 2 {
+		if !whole || payload[at] > 4 {
 			return 0, nil, false
 		}
-		currentChange := change{key: string(payload[start:end]), isDelete: payload[at] == 1}
-		isCompressed := payload[at] == 2
+		currentChange := change{key: string(payload[start:end]), isDelete: payload[at] == 1, hasExpiry: payload[at] > 2}
+		isCompressed := payload[at] == 2 || payload[at] == 4
 		at = end
 		if !currentChange.isDelete {
 			if len(payload)-at < 8 {
 				return 0, nil, false
 			}
 			currentChange.version = binary.BigEndian.Uint64(payload[at:])
-			if start, end, whole = lengthPrefixed(payload, at+8); !whole {
+			at += 8
+			if currentChange.hasExpiry {
+				if len(payload)-at < 8 {
+					return 0, nil, false
+				}
+				currentChange.expiry = binary.BigEndian.Uint64(payload[at:])
+				at += 8
+			}
+			if start, end, whole = lengthPrefixed(payload, at); !whole {
 				return 0, nil, false
 			}
 			currentChange.value, at = payload[start:end], end

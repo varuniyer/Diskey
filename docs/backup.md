@@ -12,7 +12,7 @@ A backup holds every commit that the store acknowledged before the backup read w
 
 `Store.OpenBackup` returns those files of an open store as a `BackupSnapshot`, which reads them from any offset, and `NewBackup` returns the `BackupWriter` that takes them. `Backup` joins the two, and a network backup puts the connection between them (see [Network Backup](#network-backup)).
 
-`store.Verify(directory)` returns a `Summary` for a directory's store. It checks every page that the checkpoint reaches, the order of the keys, the number of keys that each inner node states, that each page is in use or free, the size of each value file, each large value's record, each file's count of dead bytes, and every record of the log after the checkpoint. It returns an error for damage and for a segment that ends anywhere but at a marker.
+`store.Verify(directory)` returns a `Summary` for a directory's store. It checks every page that the checkpoint reaches, the order of the keys, the number of keys that each inner node states, that each page is in use or free, the size of each value file, each large value's record, each file's count of dead bytes, that the tree of expiries holds exactly the keys' expiries, and every record of the log after the checkpoint. It returns an error for damage and for a segment that ends anywhere but at a marker.
 
 ## Commands
 

@@ -117,7 +117,11 @@ func TestTreeAgreesWithAMap(t *testing.T) {
 					if random.IntN(20) == 0 {
 						value = strings.Repeat("big", random.IntN(500))
 					}
-					transaction.Put([]byte(changed), []byte(value))
+					if random.IntN(4) == 0 {
+						transaction.PutWithExpiry([]byte(changed), []byte(value), uint64(random.IntN(1000)))
+					} else {
+						transaction.Put([]byte(changed), []byte(value))
+					}
 					model[changed] = value
 				}
 				return nil

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"hash"
+	"hash/maphash"
 	"io"
 	"os"
 	"slices"
@@ -71,16 +72,16 @@ func verifyOn(files fileSystem, directory, name string) (summary Summary, err er
 			seen[number] = true
 		}
 	}
-	var walk func(number uint32, low, high string, bounded bool) (keys uint64)
-	walk = func(number uint32, low, high string, bounded bool) (keys uint64) {
+	// walk checks the nodes of a subtree and passes each entry of its leaves to visit.
+	var walk func(number uint32, low, high string, bounded bool, visit func(entry)) (keys uint64)
+	walk = func(number uint32, low, high string, bounded bool, visit func(entry)) (keys uint64) {
 		node := pages.node(number)
 		use(node.chain...)
 		for i, held := range node.entries {
 			if (node.leaf || i > 0) && (held.key < low || bounded && held.key >= high) || i > 0 && held.key <= node.entries[i-1].key {
 				check(fmt.Errorf("the page %d of the tree holds the key %q out of order", number, held.key))
 			}
-			switch {
-			case !node.leaf:
+			if !node.leaf {
 				childLow, childHigh, childBounded := low, high, bounded
 				if i > 0 {
 					childLow = held.key
@@ -88,28 +89,45 @@ func verifyOn(files fileSystem, directory, name string) (summary Summary, err er
 				if i+1 < len(node.entries) {
 					childHigh, childBounded = node.entries[i+1].key, true
 				}
-				under := walk(held.page, childLow, childHigh, childBounded)
+				under := walk(held.page, childLow, childHigh, childBounded, visit)
 				if under != held.keys {
 					check(fmt.Errorf("the page %d of the tree states %d keys under the key %q, which holds %d", number, held.keys, held.key, under))
 				}
 				keys += under
 				continue
-			case !isInline(held.length):
-				place := *held.place
-				if _, named := live[place.number]; !named || places[place] || live[place.number] < recordBytes(held.key, held.length) {
-					check(fmt.Errorf("the value of %q lies outside the live records of the value files", held.key))
-				}
-				places[place], live[place.number] = true, live[place.number]-recordBytes(held.key, held.length)
-				if _, err := pages.readValue(nil, held.key, held.item); err != nil {
-					check(fmt.Errorf("the value of %q is damaged: %w", held.key, err))
-				}
 			}
+			visit(held)
 			keys++
 		}
 		return keys
 	}
+	// The sums of the hashes of both trees' expiries compare the two sets, whose orders differ.
+	seed := maphash.MakeSeed()
+	var expiringKeys, expiryEntries, expiringSum, expiryEntriesSum uint64
 	if root.Root.Present {
-		summary.Keys = int(walk(root.Root.Number, "", "", false))
+		summary.Keys = int(walk(root.Root.Number, "", "", false, func(held entry) {
+			if held.hasExpiry {
+				expiringKeys++
+				expiringSum += maphash.String(seed, expiryKey(held.expiry, held.key))
+			}
+			if isInline(held.length) {
+				return
+			}
+			place := *held.place
+			if _, named := live[place.number]; !named || places[place] || live[place.number] < recordBytes(held.key, held.length) {
+				check(fmt.Errorf("the value of %q lies outside the live records of the value files", held.key))
+			}
+			places[place], live[place.number] = true, live[place.number]-recordBytes(held.key, held.length)
+			if _, err := pages.readValue(nil, held.key, held.item); err != nil {
+				check(fmt.Errorf("the value of %q is damaged: %w", held.key, err))
+			}
+		}))
+	}
+	if root.Expiries.Present {
+		expiryEntries = walk(root.Expiries.Number, "", "", false, func(held entry) { expiryEntriesSum += maphash.String(seed, held.key) })
+	}
+	if expiryEntries != expiringKeys || expiryEntriesSum != expiringSum {
+		return summary, fmt.Errorf("the tree of expiries, with %d entries, differs from the expiries of the %d keys that have one", expiryEntries, expiringKeys)
 	}
 	for number, unnamed := range live {
 		if unnamed != 0 {

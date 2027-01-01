@@ -13,9 +13,11 @@ import (
 	"testing"
 )
 
-// A referenceItem is the bytes that the log holds for a key, which are the stored bytes of a compressed put.
+// A referenceItem is the bytes that the log holds for a key, which are the stored bytes of a compressed put, and the
+// 8 bytes of the put's expiry, which are empty for a put without one.
 type referenceItem struct {
 	logged     string
+	expiry     string
 	compressed bool
 }
 
@@ -73,8 +75,8 @@ func referenceReplay(log []byte) (models []map[string]string, ends []int, tail b
 }
 
 // referenceApply applies one payload's changes and reports whether the payload is well formed. A marker has
-// no payload. Each change starts with 0 for a put, 1 for a delete, or 2 for a compressed put, and keeps its lengths
-// inside the payload. A compressed put's stored bytes start with the 4 bytes of their dictionary's number.
+// no payload. Each change starts with 0 for a put, 1 for a delete, 2 for a compressed put, 3 for a put with an expiry,
+// or 4 for a compressed put with one, and keeps its lengths inside the payload. A compressed put's stored bytes start with the 4 bytes of their dictionary's number.
 func referenceApply(state referenceState, payload []byte) bool {
 	if len(payload) == 0 {
 		return true
@@ -103,8 +105,13 @@ func referenceApply(state referenceState, payload []byte) bool {
 		if !found {
 			return
 		}
+		set := func(value string) {
+			if state.values[key] = value; held.expiry != "" {
+				state.values[key] = expiring(value, binary.BigEndian.Uint64([]byte(held.expiry)))
+			}
+		}
 		if !held.compressed {
-			state.values[key] = held.logged
+			set(held.logged)
 			return
 		}
 		var dictionary []byte
@@ -117,14 +124,14 @@ func referenceApply(state referenceState, payload []byte) bool {
 		}
 		inflated, err := io.ReadAll(io.LimitReader(flate.NewReaderDict(strings.NewReader(held.logged[4:]), dictionary), 64<<20+1))
 		if err == nil && len(inflated) <= 64<<20 {
-			state.values[key] = string(inflated)
+			set(string(inflated))
 		}
 	}
 	for len(payload) > 0 {
 		tag := payload[0]
 		payload = payload[1:]
 		key, whole := field()
-		if !whole || tag > 2 {
+		if !whole || tag > 4 {
 			return false
 		}
 		if tag == 1 {
@@ -134,12 +141,19 @@ func referenceApply(state referenceState, payload []byte) bool {
 				return false
 			}
 			payload = payload[8:]
+			compressed, expiry := tag == 2 || tag == 4, ""
+			if tag > 2 {
+				if len(payload) < 8 {
+					return false
+				}
+				expiry, payload = string(payload[:8]), payload[8:]
+			}
 			logged, whole := field()
-			if !whole || tag == 2 && len(logged) < 4 {
+			if !whole || compressed && len(logged) < 4 {
 				return false
 			}
-			state.held[string(key)] = referenceItem{string(logged), tag == 2}
-			if tag == 2 && string(logged[:4]) != noDictionary {
+			state.held[string(key)] = referenceItem{string(logged), expiry, compressed}
+			if compressed && string(logged[:4]) != noDictionary {
 				state.named[string(logged[:4])] = true
 			}
 		}
@@ -167,7 +181,11 @@ var validLog = sync.OnceValue(func() []byte {
 		panic(err)
 	}
 	dictionary := bytes.Repeat([]byte("the quick brown fox jumps over the lazy dog "), 40)
-	if err := store.Update(func(transaction *Transaction) error { transaction.Put([]byte("early"), dictionary); return nil }); err != nil {
+	if err := store.Update(func(transaction *Transaction) error {
+		transaction.Put([]byte("early"), dictionary)
+		transaction.PutWithExpiry([]byte("early expiring"), dictionary, 9000)
+		return nil
+	}); err != nil {
 		panic(err)
 	}
 	if err := store.Update(func(transaction *Transaction) error { return transaction.SetCompressionDictionary(1, dictionary) }); err != nil {
@@ -243,30 +261,34 @@ func TestHugeLength(t *testing.T) {
 	replayed(t, []byte{0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 5, 6, 7, 8, 9, 10, 11})
 }
 
-// TestWorkloadLogHoldsRawAndCompressedPuts requires both put types in the log that the fuzz targets start from, and
-// compressed puts under the dictionary that the log stores first.
-func TestWorkloadLogHoldsRawAndCompressedPuts(t *testing.T) {
+// TestWorkloadLogHoldsEachTypeOfPut requires raw and compressed puts, each with and without an expiry, in the log that
+// the fuzz targets start from, and compressed puts under the dictionary that the log stores first.
+func TestWorkloadLogHoldsEachTypeOfPut(t *testing.T) {
 	log := validLog()
-	raw, compressed, named, unnamed := 0, 0, 0, 0
+	raw, compressed, named, unnamed, rawExpiring, compressedExpiring := 0, 0, 0, 0, 0, 0
 	_, err := readRecords(bytes.NewReader(log), 0, 0, int64(len(log)), func(record logRecord) error {
 		for _, currentChange := range record.changes {
 			switch {
 			case currentChange.isDelete:
 			case currentChange.storedBytes != nil:
-				compressed++
+				if compressed++; currentChange.hasExpiry {
+					compressedExpiring++
+				}
 				if binary.BigEndian.Uint32(currentChange.storedBytes) == 1 {
 					named++
 				} else {
 					unnamed++
 				}
 			default:
-				raw++
+				if raw++; currentChange.hasExpiry {
+					rawExpiring++
+				}
 			}
 		}
 		return nil
 	})
-	if err != nil || raw == 0 || named == 0 || unnamed == 0 {
-		t.Errorf("the log holds %d raw puts, %d compressed puts, and %d under the dictionary, and %d under none, %v", raw, compressed, named, unnamed, err)
+	if err != nil || raw == rawExpiring || named == 0 || unnamed == 0 || rawExpiring == 0 || compressed == compressedExpiring || compressedExpiring == 0 {
+		t.Errorf("the log holds %d raw puts, %d of them with an expiry, %d compressed puts, %d of them with one, %d under the dictionary, and %d under none, %v", raw, rawExpiring, compressed, compressedExpiring, named, unnamed, err)
 	}
 }
 
@@ -284,6 +306,7 @@ func FuzzReplayArbitraryPayloads(f *testing.F) {
 	valid := prefixed([]change{{key: "k", value: []byte("v"), version: 1}}, []change{{key: "k", isDelete: true}, {key: "l", value: nil, version: 2}})
 	f.Add(valid)
 	f.Add(append(valid, 0))
+	f.Add(prefixed([]change{{key: "k", value: []byte("v"), version: 1, expiry: 9, hasExpiry: true}, {key: "l", storedBytes: storedFrom([]byte("v")), version: 1, expiry: 7, hasExpiry: true}}, []change{{key: "k", value: nil, version: 2}}))
 	f.Add([]byte{14, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 'k'})
 	f.Add([]byte{0, 1, 2, 5, 1, 0, 0, 0, 9})
 	// Each of the next six logs holds value, a compressed put that names the dictionary 7. The log lacks that dictionary,

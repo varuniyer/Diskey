@@ -34,6 +34,8 @@ A put is the byte 0 and these fields:
 
 A compressed put is the byte 2 and the fields of a put, with the stored bytes of the value in the place of the value. The stored bytes are the number of the dictionary that compressed the value in 4 bytes, which is 0 for none, and a deflate stream (RFC 1951) of the value. The store writes a compressed put for a value that deflate shortens, and a put for any other value. A value that inflates past 64 MiB is damaged.
 
+A put with an expiry is the byte 3 and the fields of a put, and a compressed put with an expiry is the byte 4 and the fields of a compressed put. In both, the expiry follows the version in 8 bytes, in milliseconds since the Unix epoch.
+
 A delete is the byte 1, the key's length in 4 bytes, and the key.
 
 ## The Tree
@@ -52,13 +54,15 @@ A chain of pages holds a node that exceeds one page, and another chain holds the
 
 ### Roots
 
-Pages 0 and 1 are the two root slots. A root's data is the magic `GLB4`, the generation in 8 bytes, then the root node's page in 4 bytes and 1 byte that is 1 when the tree holds a key, the number of pages that the tree covers in 4 bytes, the first page of the meta data in 4 bytes and 1 byte that is 1 when the root has meta data, then the number of the segment that follows the checkpoint and the chained checksum at that segment's start in 4 bytes each, and the sequence number there in 8 bytes. The root ends with the root page of the tree of expiries in 4 bytes and 1 byte that is 1 when that tree holds an entry. Every store writes the two fields as zero. A root goes into the slot of its generation modulo 2, and the store opens with the verifying root of the higher generation. A failed read of a slot fails the open, and so does a slot whose checksum holds and whose data has an unknown magic.
+Pages 0 and 1 are the two root slots. A root's data is the magic `GLB4`, the generation in 8 bytes, then the root node's page in 4 bytes and 1 byte that is 1 when the tree holds a key, the number of pages that the tree covers in 4 bytes, the first page of the meta data in 4 bytes and 1 byte that is 1 when the root has meta data, then the number of the segment that follows the checkpoint and the chained checksum at that segment's start in 4 bytes each, and the sequence number there in 8 bytes. The root ends with the root page of the tree of expiries in 4 bytes and 1 byte that is 1 when that tree holds an entry. A root goes into the slot of its generation modulo 2, and the store opens with the verifying root of the higher generation. A failed read of a slot fails the open, and so does a slot whose checksum holds and whose data has an unknown magic.
 
 A root with the magic `GLB3` has the format without expiries, and it ends before the tree of expiries. `Open` reads it, and writes the same checkpoint as a `GLB4` root of the next generation into the other slot. The tree's pages and the log stay as they are.
 
 ### Nodes
 
-A node's data starts with 1 for a leaf or 0 for an inner node. Its entries follow in key order. An entry holds the number of bytes that its key shares with the key before it, the length of the rest of the key, and that rest. The numbers are unsigned varints of `encoding/binary`. An entry of an inner node ends with the page of its child, whose keys run from the entry's key to the next entry's, and the number of keys under that child. The first child also holds every lower key. An entry of a leaf ends with 1 for a compressed value or 0 in one byte, the version, the stored length of the value, and the value. A value longer than 512 bytes lies in a value file, and in place of the value the entry holds the file's number in 8 bytes and the offset of the value's record as an unsigned varint.
+A node's data starts with 1 for a leaf or 0 for an inner node. Its entries follow in key order. An entry holds the number of bytes that its key shares with the key before it, the length of the rest of the key, and that rest. The numbers are unsigned varints of `encoding/binary`. An entry of an inner node ends with the page of its child, whose keys run from the entry's key to the next entry's, and the number of keys under that child. The first child also holds every lower key. An entry of a leaf ends with one byte of flags, the version, the expiry of a key that has one, the stored length of the value, and the value. The flags are 1 for a compressed value and 2 for an expiry. A value longer than 512 bytes lies in a value file, and in place of the value the entry holds the file's number in 8 bytes and the offset of the value's record as an unsigned varint.
+
+The tree of expiries is a second B+tree in the same file. It holds one entry for each key of the keys' tree that has an expiry. The entry's key is the expiry in 8 bytes, big-endian, followed by the key, so the entries are in the order of their expiries. Each entry's version is 0, and its value is empty. A checkpoint changes both trees and names both in one root.
 
 The meta data is the free pages, as their number and then each page in 4 bytes, then the value files, as their number and then for each its number in 8 bytes, its size, and its dead bytes, followed by the deleted-key table (see [Conditions on a Range](operations.md#conditions-on-a-range)). The table is its minimum accepted sequence, and then each deletion's key length, key, and sequence number. Every other number of the meta data is an unsigned varint.
 
@@ -113,7 +117,7 @@ A directory without a root may hold only what a crash during the first open leav
 
 - The last segment ends inside a header or inside the payload that a header states. That is a commit that a power cut interrupted.
 - A header's two length fields disagree. When only zero bytes follow that header, a length reached the disk without its bytes, which is also an interrupted commit. Any other byte after it is damage.
-- A payload fails its checksum, or it holds a type byte above 2, a field that runs past its end, or a compressed put with fewer than 4 stored bytes. [Commits](#commits) says which of these are interrupted commits and which are damage.
+- A payload fails its checksum, or it holds a type byte above 4, a field that runs past its end, or a compressed put with fewer than 4 stored bytes. [Commits](#commits) says which of these are interrupted commits and which are damage.
 - A segment before the last one ends anywhere but at a marker, which is damage.
 - A read fails. `Open` returns the error.
 

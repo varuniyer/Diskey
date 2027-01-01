@@ -11,6 +11,7 @@ var recordChanges = []change{
 	{key: "gone", isDelete: true},
 	{key: "", value: []byte{}, version: 3},
 	{key: "long", value: bytes.Repeat([]byte("v"), 300), version: 9},
+	{key: "expiring", value: []byte("e"), version: 9, expiry: 1 << 41, hasExpiry: true},
 }
 
 func TestDecodeRecordReversesEncodeRecord(t *testing.T) {
@@ -21,7 +22,7 @@ func TestDecodeRecordReversesEncodeRecord(t *testing.T) {
 	}
 	for i, expected := range recordChanges {
 		got := changes[i]
-		if got.key != expected.key || got.isDelete != expected.isDelete || got.version != expected.version || !bytes.Equal(got.value, expected.value) {
+		if got.key != expected.key || got.isDelete != expected.isDelete || got.version != expected.version || !bytes.Equal(got.value, expected.value) || got.expiry != expected.expiry || got.hasExpiry != expected.hasExpiry {
 			t.Errorf("change %d decodes to %+v", i, got)
 		}
 	}
@@ -54,6 +55,9 @@ func TestDecodeRecordRefusesCutPayloads(t *testing.T) {
 			end += 1 + 4 + len(currentChange.key)
 		} else {
 			end += 1 + 4 + len(currentChange.key) + 8 + 4 + len(currentChange.value)
+		}
+		if currentChange.hasExpiry {
+			end += 8
 		}
 		boundaries[end] = true
 	}

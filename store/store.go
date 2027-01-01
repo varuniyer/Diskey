@@ -342,7 +342,8 @@ func applyChanges(keys *index, changes []change) {
 		}
 		// The bytes are copied, so the index holds none of the buffer that the record was read into.
 		stored := slices.Clone(currentChange.logged())
-		keys.set(currentChange.key, item{version: currentChange.version, logged: stored, length: uint32(len(stored)), isCompressed: currentChange.storedBytes != nil})
+		keys.set(currentChange.key, item{version: currentChange.version, logged: stored, length: uint32(len(stored)), isCompressed: currentChange.storedBytes != nil,
+			expiry: currentChange.expiry, hasExpiry: currentChange.hasExpiry})
 	}
 }
 

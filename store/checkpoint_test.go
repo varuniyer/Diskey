@@ -23,7 +23,12 @@ func checkpointedTwice(t *testing.T) (*memoryFileSystem, *Store, map[string]stri
 	}
 	for round := range 3 {
 		for i := range 40 {
-			put(t, store, fmt.Sprintf("key%03d", i*(round+1)%60), []byte(fmt.Sprintf("round %d of %d%0*d", round, i, 20*(i%20), 0)))
+			key, value := fmt.Sprintf("key%03d", i*(round+1)%60), []byte(fmt.Sprintf("round %d of %d%0*d", round, i, 20*(i%20), 0))
+			if i%4 > 0 {
+				put(t, store, key, value)
+			} else if err := commitStep(store, step{changes: []change{{key: key, value: value, expiry: uint64(100*round + i), hasExpiry: true}}}); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if round < 2 {
 			if err := store.Checkpoint(); err != nil {
@@ -273,6 +278,14 @@ func TestVerifyRefusesAWrongTree(t *testing.T) {
 		"used twice": func(pages *pager, root *rootRecord) {
 			node := pages.node(root.Root.Number)
 			node.entries[1].page = node.entries[0].page
+			pages.writeChain(node.chain, encodeNode(node))
+		},
+		"tree of expiries": func(pages *pager, root *rootRecord) {
+			node := pages.node(root.Expiries.Number)
+			for !node.leaf {
+				node = pages.node(node.entries[0].page)
+			}
+			node.entries[0].key += "x"
 			pages.writeChain(node.chain, encodeNode(node))
 		},
 		"neither used nor free": func(pages *pager, root *rootRecord) { root.Pages++ },

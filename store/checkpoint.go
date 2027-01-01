@@ -140,7 +140,7 @@ func (store *Store) merge() (err error) {
 		return err
 	}
 	next := &rewriter{pages: store.pages, free: slices.Clone(store.free), pageCount: store.root.Pages, reuse: !store.beingRead(),
-		writer: valueWriter{pages: store.pages}, deadBytes: map[uint64]uint64{}}
+		writer: valueWriter{pages: store.pages}, deadBytes: map[uint64]uint64{}, expiryChanges: newIndex()}
 	published := false
 	defer func() {
 		if next.writer.file != nil {
@@ -209,31 +209,8 @@ func (store *Store) merge() (err error) {
 		}
 	}
 	root := store.frozenRoot
-	root.Generation, root.Root = store.root.Generation+1, store.root.Root
-	if keyCursor := frozenKeys.openCursor("", "", false, false); keyCursor.peek() != nil {
-		nodes := next.rewrite(store.root.Root, keyCursor, "", false)
-		for len(nodes) > 1 {
-			var children []child
-			for _, node := range nodes {
-				children = append(children, child{key: node.entries[0].key, node: node})
-			}
-			nodes = split(next.writeChildren(children), false, false)
-		}
-		switch {
-		case len(nodes) == 0:
-			root.Root = pageLink{}
-		case nodes[0].leaf || len(nodes[0].entries) > 1:
-			root.Root = pageLink{next.write(encodeNode(nodes[0])), true}
-		default:
-			// An inner node with one child adds a level and no choice, so the child takes its place.
-			number := nodes[0].entries[0].page
-			for node := next.pages.node(number); !node.leaf && len(node.entries) == 1; node = next.pages.node(number) {
-				next.retired = append(next.retired, node.chain...)
-				number = node.entries[0].page
-			}
-			root.Root = pageLink{number, true}
-		}
-	}
+	root.Generation, root.Root = store.root.Generation+1, next.rewriteTree(store.root.Root, frozenKeys)
+	root.Expiries = next.rewriteTree(store.root.Expiries, next.expiryChanges)
 	var valueFiles []valueFile
 	var emptied []uint64
 	for _, held := range store.valueFiles {

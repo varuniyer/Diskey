@@ -29,7 +29,8 @@ type pageLink struct {
 }
 
 // An item is what the store holds under a key. A leaf's large value has a place instead of its bytes.
-// An inner node's entry names its child in page and counts the child's keys in keys.
+// An inner node's entry names its child in page and counts the child's keys in keys. With hasExpiry the key has an
+// expiry, in milliseconds since the Unix epoch.
 type item struct {
 	version      uint64
 	logged       []byte
@@ -37,8 +38,10 @@ type item struct {
 	page         uint32
 	length       uint32
 	keys         uint64
+	expiry       uint64
 	isCompressed bool
 	isDeleted    bool
+	hasExpiry    bool
 }
 
 // A valuePlace is where a value file holds a value's record.
@@ -193,8 +196,12 @@ func (pages *pager) node(number uint32) *treeNode {
 		if !node.leaf {
 			held.page, held.keys = uint32(fields.uvarint()), fields.uvarint()
 		} else {
-			held.isCompressed = fields.bytes(1)[0] == 1
+			flags := fields.bytes(1)[0]
+			held.isCompressed, held.hasExpiry = flags&compressedFlag != 0, flags&expiryFlag != 0
 			held.version = fields.uvarint()
+			if held.hasExpiry {
+				held.expiry = fields.uvarint()
+			}
 			held.length = uint32(fields.uvarint())
 			if !isInline(held.length) {
 				held.place = &valuePlace{binary.BigEndian.Uint64(fields.bytes(8)), fields.uvarint()}
@@ -229,6 +236,9 @@ func (pages *pager) node(number uint32) *treeNode {
 	return node
 }
 
+// The flags of a leaf's entry.
+const compressedFlag, expiryFlag = 1, 2
+
 // appendEntry appends an entry after the one whose key is previous.
 func appendEntry(encoded []byte, previous string, added entry, leaf bool) []byte {
 	commonPrefixLength := 0
@@ -240,11 +250,17 @@ func appendEntry(encoded []byte, previous string, added entry, leaf bool) []byte
 	if !leaf {
 		return binary.AppendUvarint(binary.AppendUvarint(encoded, uint64(added.page)), added.keys)
 	}
-	compressed := byte(0)
+	flags := byte(0)
 	if added.isCompressed {
-		compressed = 1
+		flags |= compressedFlag
 	}
-	encoded = binary.AppendUvarint(append(encoded, compressed), added.version)
+	if added.hasExpiry {
+		flags |= expiryFlag
+	}
+	encoded = binary.AppendUvarint(append(encoded, flags), added.version)
+	if added.hasExpiry {
+		encoded = binary.AppendUvarint(encoded, added.expiry)
+	}
 	encoded = binary.AppendUvarint(encoded, uint64(added.length))
 	if !isInline(added.length) {
 		return binary.AppendUvarint(binary.BigEndian.AppendUint64(encoded, added.place.number), added.place.offset)
@@ -322,9 +338,9 @@ func (pages *pager) walk(root pageLink, low, high string, bounded, reverse bool,
 	return true
 }
 
-// A rewriter builds the next tree beside the present one, with pages from free while reuse is set and past
-// pageCount otherwise. retired collects the pages that the next tree drops, and deadBytes counts, per value
-// file, the bytes of the records it drops.
+// A rewriter builds the next trees beside the present ones, with pages from free while reuse is set and past pageCount
+// otherwise. retired collects the pages that the next trees drop, deadBytes counts, per value file, the bytes of the
+// records they drop, and expiryChanges collects the changes that the tree of expiries takes from the keys' tree.
 type rewriter struct {
 	pages         *pager
 	free, retired []uint32
@@ -332,6 +348,7 @@ type rewriter struct {
 	reuse         bool
 	writer        valueWriter
 	deadBytes     map[uint64]uint64
+	expiryChanges *index
 }
 
 func (next *rewriter) allocate() uint32 {
@@ -428,11 +445,20 @@ func (next *rewriter) rewrite(link pageLink, changes *cursor, high string, bound
 			for at < len(old.entries) && old.entries[at].key < changed.key {
 				entries, at = append(entries, old.entries[at]), at+1
 			}
+			var replaced item
 			if at < len(old.entries) && old.entries[at].key == changed.key {
-				if held := old.entries[at]; !isInline(held.length) {
-					next.deadBytes[held.place.number] += recordBytes(held.key, held.length)
+				if replaced = old.entries[at].item; !isInline(replaced.length) {
+					next.deadBytes[replaced.place.number] += recordBytes(changed.key, replaced.length)
 				}
 				at++
+			}
+			if replaced.hasExpiry != changed.hasExpiry || replaced.expiry != changed.expiry {
+				if replaced.hasExpiry {
+					next.expiryChanges.set(expiryKey(replaced.expiry, changed.key), item{isDeleted: true})
+				}
+				if changed.hasExpiry {
+					next.expiryChanges.set(expiryKey(changed.expiry, changed.key), item{})
+				}
 			}
 			if !changed.isDeleted {
 				added := entry{changed.key, changed.item}
@@ -500,6 +526,35 @@ func (next *rewriter) rewrite(link pageLink, changes *cursor, high string, bound
 		}
 	}
 	return split(next.writeChildren(children), false, false)
+}
+
+// rewriteTree applies changes to the tree under root and returns the link to the next tree's root.
+func (next *rewriter) rewriteTree(root pageLink, changes *index) pageLink {
+	keyCursor := changes.openCursor("", "", false, false)
+	if keyCursor.peek() == nil {
+		return root
+	}
+	nodes := next.rewrite(root, keyCursor, "", false)
+	for len(nodes) > 1 {
+		var children []child
+		for _, node := range nodes {
+			children = append(children, child{key: node.entries[0].key, node: node})
+		}
+		nodes = split(next.writeChildren(children), false, false)
+	}
+	switch {
+	case len(nodes) == 0:
+		return pageLink{}
+	case nodes[0].leaf || len(nodes[0].entries) > 1:
+		return pageLink{next.write(encodeNode(nodes[0])), true}
+	}
+	// An inner node with one child adds a level and no choice, so the child takes its place.
+	number := nodes[0].entries[0].page
+	for node := next.pages.node(number); !node.leaf && len(node.entries) == 1; node = next.pages.node(number) {
+		next.retired = append(next.retired, node.chain...)
+		number = node.entries[0].page
+	}
+	return pageLink{number, true}
 }
 
 // writeChildren writes each child that changed and returns the entries of their parent.

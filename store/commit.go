@@ -55,7 +55,7 @@ func (transaction *Transaction) stage(added change) {
 	transaction.changes = append(transaction.changes, added)
 }
 
-// Put sets a key's value in the commit.
+// Put sets a key's value in the commit and leaves the key without an expiry.
 func (transaction *Transaction) Put(key, value []byte) {
 	transaction.stage(change{key: string(key), value: bytes.Clone(value), version: transaction.sequence})
 }

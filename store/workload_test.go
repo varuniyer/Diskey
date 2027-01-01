@@ -41,6 +41,14 @@ func (conditionToCheck *valueCondition) holds(value string, found bool) bool {
 	return found != conditionToCheck.absent && (!found || value == conditionToCheck.value)
 }
 
+// expirySeparator stands between a value and its expiry in a model and in contents.
+const expirySeparator = "\x00expires "
+
+// expiring returns what a model and contents hold for a value with an expiry.
+func expiring(value string, expiry uint64) string {
+	return fmt.Sprint(value, expirySeparator, expiry)
+}
+
 var errCondition = errors.New("the condition fails")
 
 func commitStep(store *Store, workloadStep step) error {
@@ -57,6 +65,8 @@ func commitStep(store *Store, workloadStep step) error {
 		for _, currentChange := range workloadStep.changes {
 			if currentChange.isDelete {
 				transaction.Delete([]byte(currentChange.key))
+			} else if currentChange.hasExpiry {
+				transaction.PutWithExpiry([]byte(currentChange.key), currentChange.value, currentChange.expiry)
 			} else {
 				transaction.Put([]byte(currentChange.key), currentChange.value)
 			}
@@ -88,13 +98,16 @@ func equalTo(found map[string]string) func(map[string]string) bool {
 // applyStep applies a commit to the model and reports whether its condition held.
 func applyStep(model map[string]string, workloadStep step) bool {
 	if conditionToCheck := workloadStep.condition; conditionToCheck != nil {
-		if value, found := model[conditionToCheck.key]; !conditionToCheck.holds(value, found) {
+		held, found := model[conditionToCheck.key]
+		if value, _, _ := strings.Cut(held, expirySeparator); !conditionToCheck.holds(value, found) {
 			return false
 		}
 	}
 	for _, currentChange := range workloadStep.changes {
 		if currentChange.isDelete {
 			delete(model, currentChange.key)
+		} else if currentChange.hasExpiry {
+			model[currentChange.key] = expiring(string(currentChange.value), currentChange.expiry)
 		} else {
 			model[currentChange.key] = string(currentChange.value)
 		}
@@ -113,7 +126,8 @@ func firstKeysInRange(model map[string]string, start, end string, hasEnd bool, l
 	return inRange[:min(limit, len(inRange))]
 }
 
-// contents reads every key through a scan and checks each against a get.
+// contents reads every key through a scan and checks each against a get. An expiring key's value is followed by its
+// expiry.
 func contents(store *Store) (map[string]string, error) {
 	stored := map[string]string{}
 	err := store.View(func(reader Reader) error {
@@ -130,8 +144,34 @@ func contents(store *Store) (map[string]string, error) {
 				return fmt.Errorf("get(%q) = %q, version %d, found %v and the scan gave %q, version %d", entry.Key, got, version, found, entry.Value, entry.Version)
 			}
 			stored[string(entry.Key)] = string(entry.Value)
+			if held, _ := reader.find(string(entry.Key)); held.hasExpiry {
+				stored[string(entry.Key)] = expiring(string(entry.Value), held.expiry)
+			}
 		}
-		return nil
+		store.reading.RLock()
+		root := store.root
+		store.reading.RUnlock()
+		if root.Generation != reader.generation {
+			return nil
+		}
+		// The tree of expiries holds exactly the expiries of the keys' tree.
+		expiryKeys, listed := map[string]bool{}, 0
+		reader.pages.walk(root.Root, "", "", false, false, func(treeEntry *entry) bool {
+			if treeEntry.hasExpiry {
+				expiryKeys[expiryKey(treeEntry.expiry, treeEntry.key)] = true
+			}
+			return true
+		})
+		reader.pages.walk(root.Expiries, "", "", false, false, func(treeEntry *entry) bool {
+			if listed++; !expiryKeys[treeEntry.key] {
+				err = fmt.Errorf("the tree of expiries holds %q, which no key has", treeEntry.key)
+			}
+			return err == nil
+		})
+		if err == nil && listed != len(expiryKeys) {
+			err = fmt.Errorf("the tree of expiries holds %d entries and the keys %d expiries", listed, len(expiryKeys))
+		}
+		return err
 	})
 	return stored, err
 }
@@ -193,6 +233,9 @@ func workload(seed uint64) []step {
 		return buffer
 	}
 	put := func(key string, n int) change { return change{key: key, value: value(n)} }
+	putExpiring := func(key string, n int, expiry uint64) change {
+		return change{key: key, value: value(n), expiry: expiry, hasExpiry: true}
+	}
 	commit := func(changes ...change) { steps = append(steps, step{name: "commit", changes: changes}) }
 	counter := 0
 	batch := func() {
@@ -222,13 +265,13 @@ func workload(seed uint64) []step {
 	commit(put("k02", 300), put("big", 2000))
 	batch()
 	steps = append(steps, step{name: "checkpoint"})
-	commit(put("k03", 17))
+	commit(put("k03", 17), putExpiring("e0", 9, 3000), putExpiring("e1", 700, 1000), putExpiring("e2", 5, 2000), putExpiring("e3", 12, 1000))
 	commit(change{key: "k04", isDelete: true}, put("k10", 0), put("k11", 64))
 	batch()
 	steps = append(steps, step{name: "reopen"})
 	commit(put("k12", 8))
 	steps = append(steps, step{name: "commit", deletion: &rangeDeletion{start: "batch/1", end: "batch/3", hasEnd: true, limit: 100}})
-	commit(change{key: "missing", isDelete: true})
+	commit(change{key: "missing", isDelete: true}, putExpiring("e0", 9, 4000), put("e2", 6), change{key: "e3", isDelete: true})
 	steps = append(steps, step{name: "checkpoint"})
 	steps = append(steps, step{name: "checkpoint"})
 	batch()
@@ -241,7 +284,7 @@ func workload(seed uint64) []step {
 	// Three of four large values of one value file die, so the checkpoint after the next moves the fourth.
 	commit(put("g0", 600), put("g1", 600), put("g2", 600), put("g3", 600))
 	steps = append(steps, step{name: "checkpoint"})
-	commit(put("g0", 600), put("g1", 600), put("g2", 600))
+	commit(put("g0", 600), put("g1", 600), put("g2", 600), putExpiring("e0", 9, 5000), change{key: "e1", isDelete: true}, putExpiring("k02", 30, 5000))
 	steps = append(steps, step{name: "checkpoint"})
 	commit(put("k14", 4))
 	steps = append(steps, step{name: "checkpoint"})

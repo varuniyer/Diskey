@@ -31,6 +31,7 @@ Every commit that changes the store takes the next sequence number, starting at 
 `Update` runs a function on a `Transaction` and commits its changes as one record. The changes of one `Update` become visible together, and `Update` returns nil once they are durable. An error from the function commits nothing. One commit runs at a time.
 
 - `Put` and `Delete` change a key.
+- `PutWithExpiry` puts a key with an expiry, in milliseconds since the Unix epoch. The key keeps its expiry until a later `Put`, `Add`, `Lease`, or a delete of the key removes it, or a later `PutWithExpiry` replaces it.
 - `Get` reads a key as the commit so far leaves it. The server's put and delete that return the previous value call `Get` before they change the key.
 - `Add` adds an amount to a counter and returns the sum. A counter is a value that holds a 64-bit integer in decimal, and a missing key counts as 0. `Add` returns an error for a value that holds other text and for a sum that overflows.
 - `DeleteRange` deletes the first keys of a range in key order, up to a limit, and returns the number deleted, the last key it deleted, and whether the range holds more. It sees the commit's earlier changes: it deletes the keys that they put and counts none that they deleted. A caller that continues a range starts at the last deleted key and a zero byte. A held lease is a key like another, so `DeleteRange` removes it.
