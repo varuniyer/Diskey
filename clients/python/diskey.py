@@ -11,14 +11,13 @@ from typing import Literal, NamedTuple, Self
 
 PROTOCOL_VERSION = 1
 
-_GET, _MULTI_GET, _SCAN, _COUNT, _PUT, _DELETE, _TRANSACTION, _LEASE, _RANGE_SCAN, _RANGE_DELETE, _SEQUENCE = range(
-    1, 12
-)
+_GET, _MULTI_GET, _SCAN, _COUNT, _PUT, _DELETE, _TRANSACTION = range(1, 8)
+_RANGE_SCAN, _RANGE_DELETE, _SEQUENCE = 9, 10, 11
 _PUT_RETURNING_PREVIOUS, _DELETE_RETURNING_PREVIOUS = 12, 13
 _HOLD_SNAPSHOT, _RELEASE_SNAPSHOT = 14, 15
 _SET_CREDENTIAL, _DELETE_CREDENTIAL, _LIST_CREDENTIALS, _DELETE_PROJECT_KEYS = range(16, 20)
 _SET_COMPRESSION_DICTIONARY = 22
-_OK, _REFUSED = 0, 1
+_REFUSED = 1
 _KEYS_ONLY, _REVERSE, _RESUME = 1, 2, 4
 # This flag belongs to a get, and _REVERSE to a scan.
 _REMAINING_TTL = 2
@@ -96,11 +95,6 @@ class RemainingTTL(NamedTuple):
 
     version: int
     milliseconds: int | None
-
-
-class Lease(NamedTuple):
-    taken: bool
-    expiry: int
 
 
 class ReadSetChanged(Exception):
@@ -530,12 +524,6 @@ class Client:
             else:
                 body += bytes([2]) + _bytes(effect.key) + struct.pack(">q", effect.amount)
         return self._call(body)
-
-    def lease(self, key: bytes, owner: bytes, milliseconds: int) -> Lease:
-        """Asks for the key's lease and returns whether the owner holds it and the holder's expiry. The expiry is on
-        the server's clock, in nanoseconds since the Unix epoch."""
-        fields = self._call(bytes([_LEASE]) + _bytes(key) + _bytes(owner) + struct.pack(">Q", milliseconds))
-        return Lease(fields.reply[0] == _OK, fields.uint64())
 
     def set_credential(self, name: str, password: str) -> None:
         """Creates or replaces a project's credential. The administrative credential alone may call this."""

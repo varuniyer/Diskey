@@ -28,7 +28,6 @@ const (
 	operationPut                      = 5
 	operationDelete                   = 6
 	operationTransaction              = 7
-	operationLease                    = 8
 	operationRangeScan                = 9
 	operationRangeDelete              = 10
 	operationSequence                 = 11
@@ -42,7 +41,6 @@ const (
 	operationDeleteProjectKeys        = 19
 	operationSetCompressionDictionary = 22
 
-	statusOK      = 0
 	statusRefused = 1
 
 	flagKeysOnly = 1
@@ -112,13 +110,6 @@ type Previous struct {
 type RemainingTTL struct {
 	Milliseconds *uint64
 	Version      uint64
-}
-
-// A Lease says whether the owner holds the lease, and holds the holder's expiry on the server's clock, in
-// nanoseconds since the Unix epoch.
-type Lease struct {
-	Taken  bool
-	Expiry uint64
 }
 
 // A Result is an applied transaction's sequence number and the sum of each Add.
@@ -787,16 +778,6 @@ func (c *Client) Transaction(conditions []Condition, effects []Effect) (Result, 
 		result.Sums = append(result.Sums, int64(reply.uint64()))
 	}
 	return result, reply.err == nil, reply.err
-}
-
-// Lease asks for the key's lease for the owner, which the server grants unless another owner's lease is running.
-func (c *Client) Lease(key, owner []byte, milliseconds uint64) (Lease, error) {
-	reply, err := c.call(binary.BigEndian.AppendUint64(request(operationLease, key, owner), milliseconds))
-	if err != nil {
-		return Lease{}, err
-	}
-	lease := Lease{reply.status == statusOK, reply.uint64()}
-	return lease, reply.err
 }
 
 // SetCredential creates or replaces a project's credential. The administrative credential alone may call this.

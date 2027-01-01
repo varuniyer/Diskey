@@ -95,7 +95,6 @@ class _Reply(_Message):
     version: int = 0
     handle: int = 0
     count: int = 0
-    expiry: int = 0
     milliseconds: int | None = None
     entries: list[_Entry | None] = []
     groups: list[_Group] = []
@@ -278,9 +277,6 @@ class _Runner:
                 if applied is None:
                     return _Reply()
                 return _Reply(found=True, sequence=applied[0], sums=applied[1])
-            case "lease":
-                lease = client.lease(request.key, request.value, request.milliseconds)
-                return _Reply(found=lease.taken, expiry=lease.expiry)
             case "set_credential":
                 client.set_credential(request.name, request.password)
                 return _Reply()

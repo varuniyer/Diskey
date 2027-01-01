@@ -431,21 +431,6 @@ func TestClientsPutWithTTL(t *testing.T) {
 	})
 }
 
-func TestClientsLease(t *testing.T) {
-	forEachClientFixture(t, func(t *testing.T, fixture clientFixture) {
-		one, key, me, you := fixture.one, []byte("lease"), []byte("me"), []byte("you")
-		before := time.Now().UnixNano()
-		taken := must(one.Lease(key, me, 60_000))(t)
-		if !taken.Taken || taken.Expiry < uint64(before+int64(time.Minute)) || taken.Expiry > uint64(time.Now().Add(time.Minute).UnixNano()) {
-			t.Fatalf("the lease is %v", taken)
-		}
-		expectEqual(t, must(one.Lease(key, you, 1))(t), client.Lease{Expiry: taken.Expiry})
-		expectEqual(t, must(one.Lease(key, me, 1))(t).Taken, true)
-		time.Sleep(10 * time.Millisecond)
-		expectEqual(t, must(one.Lease(key, you, 1))(t).Taken, true)
-	})
-}
-
 func TestClientsProjectsAndCredentials(t *testing.T) {
 	forEachClientFixture(t, func(t *testing.T, fixture clientFixture) {
 		one, k := fixture.one, []byte("k")

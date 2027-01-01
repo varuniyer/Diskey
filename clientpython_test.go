@@ -93,7 +93,6 @@ type runnerReply struct {
 	Version      uint64         `json:"version"`
 	Handle       int            `json:"handle"`
 	Count        uint64         `json:"count"`
-	Expiry       uint64         `json:"expiry"`
 	Milliseconds *uint64        `json:"milliseconds"`
 	Entries      []*runnerEntry `json:"entries"`
 	Groups       []client.Group `json:"groups"`
@@ -361,11 +360,6 @@ func (c pythonClient) PutWithTTL(key, value []byte, milliseconds uint64) (uint64
 func (c pythonClient) RemainingTTL(key []byte) (client.RemainingTTL, bool, error) {
 	reply, err := c.call(runnerRequest{Op: "remaining_ttl", Key: key})
 	return client.RemainingTTL{Version: reply.Version, Milliseconds: reply.Milliseconds}, reply.Found, err
-}
-
-func (c pythonClient) Lease(key, owner []byte, milliseconds uint64) (client.Lease, error) {
-	reply, err := c.call(runnerRequest{Op: "lease", Key: key, Value: owner, Milliseconds: milliseconds})
-	return client.Lease{Taken: reply.Found, Expiry: reply.Expiry}, err
 }
 
 func (c pythonClient) SetCredential(name, password string) error {
